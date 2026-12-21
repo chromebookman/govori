@@ -22,6 +22,17 @@ const browser = await puppeteer.launch({
 });
 const sw = await browser.waitForTarget((t) => t.type() === "service_worker" && t.url().startsWith("chrome-extension://"));
 const id = new URL(sw.url()).host;
+const hook = async (t) => {
+  if (!t.url().startsWith("chrome-extension://")) return;
+  const w = t.type() === "service_worker" ? await t.worker() : t.type() === "background_page" || t.type() === "other" || t.type() === "page" ? await t.page().catch(() => null) : null;
+  if (!w) return;
+  const tag = t.url().split("/").pop();
+  if (tag === "options.html") return;
+  w.on("console", (m) => console.log(`[${tag}]`, m.type(), m.text()));
+  w.on?.("pageerror", (e) => console.log(`[${tag}] PAGEERROR`, e.message));
+};
+await hook(sw);
+browser.on("targetcreated", hook);
 const page = await browser.newPage();
 page.on("console", (m) => console.log("[page]", m.text()));
 if (process.env.UILANG) {
