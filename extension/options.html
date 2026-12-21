@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>Диктовка — настройки</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f5f2; --card: #fff; --ink: #1d1d1b; --muted: #6b6a66; --line: #e4e2dc;
+    --accent: #c2410c; --on-accent: #fff; --ok: #15803d; --bad: #b91c1c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #17171a; --card: #212126; --ink: #ecebe8; --muted: #9b9a96; --line: #34343a; --accent: #fb923c; --on-accent: #1d1d1b; --ok: #4ade80; --bad: #f87171; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, "Roboto", sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 40px 20px 80px; }
+  h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .lead { color: var(--muted); margin: 0 0 28px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin-bottom: 16px; }
+  h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 14px; font-weight: 600; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 8px 0; flex-wrap: wrap; }
+  .row + .row { border-top: 1px solid var(--line); }
+  .row .label { flex: 1 1 220px; }
+  .row .hint { display: block; color: var(--muted); font-size: 13px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); }
+  button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 10px; padding: 8px 14px; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  select, input[type=text] { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); min-width: 220px; }
+  #rec { min-width: 180px; }
+  #rec.on { background: var(--bad); border-color: var(--bad); color: var(--on-accent); }
+  #out { white-space: pre-wrap; background: var(--bg); border-radius: 10px; padding: 12px 14px; min-height: 52px; margin-top: 10px; }
+  #meta { color: var(--muted); font-size: 13px; margin-top: 6px; min-height: 20px; }
+  ol { margin: 0; padding-left: 20px; } ol li { margin: 6px 0; }
+  kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; background: var(--bg); }
+  .err { color: var(--bad); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Диктовка</h1>
+  <p class="lead">Голос → текст в любом поле ChromeOS. Распознавание идёт на этом Chromebook, в Linux.</p>
+
+  <section>
+    <h2>Состояние</h2>
+    <div class="row">
+      <span class="dot" id="srvDot"></span>
+      <span class="label"><b>Сервер распознавания</b><span class="hint" id="srvText">проверяю…</span></span>
+      <button id="srvRetry">Проверить снова</button>
+    </div>
+    <div class="row">
+      <span class="dot" id="micDot"></span>
+      <span class="label"><b>Микрофон</b><span class="hint" id="micText">проверяю…</span></span>
+      <button class="primary" id="micGrant">Разрешить микрофон</button>
+    </div>
+    <div class="row" id="errRow" hidden>
+      <span class="dot bad"></span>
+      <span class="label"><b>Последняя ошибка</b><span class="hint err" id="errText"></span></span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Проверка</h2>
+    <button class="primary" id="rec">🎙 Записать</button>
+    <div id="out"></div>
+    <div id="meta"></div>
+  </section>
+
+  <section>
+    <h2>Настройки</h2>
+    <div class="row">
+      <span class="label"><b>Клавиша диктовки</b><span class="hint">Удерживать — говорить, отпустить — вставить. Короткое нажатие — запись до следующего нажатия. <kbd>Esc</kbd> — отмена.</span></span>
+      <select id="triggerCode">
+        <option value="AltRight">Правый Alt</option>
+        <option value="ControlRight">Правый Ctrl</option>
+        <option value="AltLeft">Левый Alt</option>
+        <option value="ShiftRight">Правый Shift</option>
+        <option value="Backquote">` (ё)</option>
+        <option value="F12">F12 / последняя клавиша верхнего ряда</option>
+      </select>
+    </div>
+    <div class="row">
+      <span class="label"><b>Чистка текста</b><span class="hint">Пунктуацию и цифры GigaAM ставит сама. «Правила» убирают «э-э», понимают «новая строка» / «новый абзац». «LLM» дополнительно убирает слова-паразиты и самоисправления (нужна локальная LLM, медленнее).</span></span>
+      <select id="clean">
+        <option value="rules">Правила (быстро)</option>
+        <option value="llm">Правила + LLM</option>
+        <option value="off">Без чистки</option>
+      </select>
+    </div>
+    <div class="row">
+      <span class="label"><b>Умные пробелы</b><span class="hint">Пробел перед вставкой и строчная буква, если продолжаете начатое предложение.</span></span>
+      <input type="checkbox" id="smartSpacing" />
+    </div>
+    <div class="row">
+      <span class="label"><b>Адрес сервера</b><span class="hint">Пусто — искать автоматически (localhost:8765, penguin.linux.test:8765).</span></span>
+      <input type="text" id="serverUrl" placeholder="авто" />
+    </div>
+  </section>
+
+  <section>
+    <h2>Как пользоваться</h2>
+    <ol>
+      <li>Настройки ChromeOS → Система → Клавиатура и ввод → Языки и методы ввода → <b>Добавить метод ввода</b> → «Диктовка (русская раскладка)».</li>
+      <li>Переключение методов ввода: <kbd>Ctrl</kbd>+<kbd>Пробел</kbd> (или значок раскладки внизу справа).</li>
+      <li>Встаньте в любое поле, зажмите <b id="keyName">правый Alt</b>, говорите, отпустите.</li>
+      <li>Пока метод активен, обычная печать работает как раньше.</li>
+    </ol>
+  </section>
+</main>
+<script type="module" src="options.js"></script>
+</body>
+</html>

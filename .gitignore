@@ -1,0 +1,5 @@
+.venv/
+models/
+samples/
+vendor/
+__pycache__/
