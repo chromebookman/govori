@@ -1,7 +1,7 @@
 .venv/
 models/
 samples/
-vendor/
+/vendor/
 __pycache__/
 node_modules/
 launch/
