@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Локальная диктовка (GigaAM)",
+  "name": "Локальная диктовка",
   "short_name": "Диктовка",
   "version": "0.2.0",
   "description": "Голосовой ввод в любое поле ChromeOS. Распознавание прямо в браузере (WebGPU), без облака: GigaAM для русского, Parakeet для 25 языков.",
@@ -13,10 +13,7 @@
   ],
   "host_permissions": [
     "https://huggingface.co/*",
-    "https://*.hf.co/*",
-    "http://localhost/*",
-    "http://127.0.0.1/*",
-    "http://penguin.linux.test/*"
+    "https://*.hf.co/*"
   ],
   "background": {
     "service_worker": "background.js",

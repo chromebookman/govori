@@ -1,11 +1,12 @@
 // Метод ввода «Диктовка». Ловит клавишу-триггер, управляет записью и вставляет текст.
 //
-// Управление (по умолчанию правый Alt):
+// Управление (по умолчанию Alt + V, меняется в настройках):
 //   • удерживать — говорить, отпустить — текст вставится (как рация);
 //   • коротко нажать — запись до следующего нажатия (руки свободны);
 //   • Esc во время записи — отмена.
 
 import { DEFAULTS, getSettings } from "./common.js";
+import { matchesDown, isPartOf, DEFAULT_TRIGGER } from "./shortcut.js";
 
 // chrome.input.ime есть только в ChromeOS; на других ОС работает только страница настроек.
 const ime = chrome.input?.ime;
@@ -19,7 +20,7 @@ const st = {
   busy: false,         // идёт распознавание
   mode: "hold",        // hold | toggle
   pressAt: 0,
-  triggerDown: false,
+  triggerDown: false,  // сочетание сейчас зажато
   recContext: null,    // поле, где начали запись
   recBefore: "",
 };
@@ -216,11 +217,11 @@ ime?.onReset.addListener(() => {
 
 ime?.onKeyEvent.addListener((engineID, e) => {
   st.engineID = engineID;
-  const trigger = settings.triggerCode || "AltRight";
+  const trig = settings.trigger?.code ? settings.trigger : DEFAULT_TRIGGER;
 
-  if (e.code === trigger) {
-    if (e.type === "keydown") {
-      if (st.triggerDown) return true; // автоповтор
+  if (e.type === "keydown") {
+    if (e.code === trig.code && st.triggerDown) return true; // автоповтор
+    if (matchesDown(e, trig)) {
       st.triggerDown = true;
       if (!st.recording) {
         st.pressAt = Date.now();
@@ -230,21 +231,24 @@ ime?.onKeyEvent.addListener((engineID, e) => {
       }
       return true;
     }
-    if (e.type === "keyup") {
-      st.triggerDown = false;
-      if (st.recording && st.mode === "hold") {
-        if (Date.now() - st.pressAt < TAP_MS) st.mode = "toggle";
-        else stopRecording();
-      }
+    if (st.recording && e.key === "Escape") {
+      stopRecording(true);
       return true;
     }
+    return false; // все остальные клавиши — как обычно
   }
 
-  if (st.recording && e.type === "keydown" && e.key === "Escape") {
-    stopRecording(true);
-    return true;
+  if (e.type === "keyup" && st.triggerDown && isPartOf(e.code, trig)) {
+    // отпустили любую клавишу сочетания (например, сначала Alt, потом V)
+    st.triggerDown = false;
+    if (st.recording && st.mode === "hold") {
+      if (Date.now() - st.pressAt < TAP_MS) st.mode = "toggle";
+      else stopRecording();
+    }
+    return e.code === trig.code; // отпускание модификатора пропускаем в систему
   }
-  return false; // все остальные клавиши — как обычно
+  if (e.type === "keyup" && e.code === trig.code) return true;
+  return false;
 });
 
 // Меню метода ввода (в системном трее, значок раскладки).
@@ -294,5 +298,5 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
 // Если настройки движка поменялись — подготовить новую модель.
 chrome.storage.onChanged.addListener((ch) => {
-  if (ch.engine || ch.model || ch.backend) toOffscreen({ type: "prepare" }).catch(() => {});
+  if (ch.model) toOffscreen({ type: "prepare" }).catch(() => {});
 });

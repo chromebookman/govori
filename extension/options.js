@@ -1,5 +1,6 @@
-import { DEFAULTS, getSettings, findServer, toOffscreen } from "./common.js";
+import { DEFAULTS, getSettings, toOffscreen } from "./common.js";
 import { MODELS } from "./engine/models.js";
+import { label, fromKeyboardEvent } from "./shortcut.js";
 
 const $ = (id) => document.getElementById(id);
 const mb = (b) => (b / 1e6).toFixed(0) + " МБ";
@@ -14,45 +15,29 @@ $("credits").innerHTML =
     .join(", ") +
   ". Движок: onnxruntime-web (MIT).";
 
-let st = null;
 async function refresh() {
   const s = await getSettings();
   const m = MODELS[s.model];
   $("modelInfo").textContent = `${m.langs}. ${m.note}`;
 
-  if (s.engine === "server") {
-    const srv = await findServer(true);
-    setEng(srv ? "ok" : "bad", srv ? `Linux-сервер ${srv.url} · ${srv.info.model}` : "Linux-сервер не отвечает");
-    $("dlBtn").hidden = true;
-    return;
-  }
-  $("dlBtn").hidden = false;
-  st = await toOffscreen({ type: "status" }).catch((e) => ({ error: String(e) }));
+  const st = await toOffscreen({ type: "status" }).catch((e) => ({ error: String(e) }));
   if (st.error) return setEng("bad", st.error);
 
-  const be = st.backend;
-  const gpu = st.gpu.ok ? `${st.gpu.name}${st.gpu.f16 ? "" : " (нет fp16 — будет WASM)"}` : "недоступен";
-  $("backendInfo").textContent = `WebGPU: ${gpu}. Сейчас выбран: ${be === "webgpu" ? "WebGPU" : "WASM"}${
-    be === "wasm" && !st.isolated ? " (1 поток!)" : ""
-  }.`;
-
-  const d = st.models[s.model];
-  const size = m.sizeMB[be === "webgpu" ? "webgpu" : "wasm"];
-  if (!d.complete) {
-    $("dlText").textContent = `Не скачана · ~${size} МБ (один раз). Всего занято: ${mb(st.usage)}`;
-    $("dlBtn").textContent = "Скачать";
-    $("dlBtn").disabled = false;
+  if (st.downloaded) {
+    $("dlText").textContent = `Скачана · на диске ${mb(st.usage)}`;
+    $("dlBtn").textContent = "Удалить модели";
   } else {
-    $("dlText").textContent = `Скачана · занято на диске ${mb(st.usage)}`;
-    $("dlBtn").textContent = "Удалить все модели";
-    $("dlBtn").disabled = false;
+    $("dlText").textContent = `Не скачана · ~${m.sizeMB.webgpu} МБ, один раз`;
+    $("dlBtn").textContent = "Скачать";
   }
+  $("dlBtn").disabled = false;
 
   const ss = st.status;
-  if (ss.state === "ready" && ss.model === s.model) setEng("ok", `${m.title} · ${ss.backend === "webgpu" ? "WebGPU" : "WASM"} · загружена за ${(ss.loadMs / 1000).toFixed(1)} с`);
-  else if (ss.state === "loading") setEng("busy", "загружаю…");
+  if (ss.state === "ready" && ss.model === s.model) setEng("ok", `${m.title.split(" — ")[0]} готова к работе`);
+  else if (ss.state === "loading") setEng("busy", "загружаю модель…");
   else if (ss.state === "error") setEng("bad", ss.error);
-  else setEng(d.complete ? "" : "bad", d.complete ? "скачана, загрузится при первой диктовке" : "модель не скачана — нажмите «Скачать» ниже");
+  else if (st.downloaded) setEng("ok", "скачана, загрузится при первой диктовке");
+  else setEng("bad", "модель не скачана — нажмите «Скачать» ниже");
 }
 
 function setEng(cls, text) {
@@ -68,7 +53,7 @@ $("dlBtn").onclick = async () => {
   }
   $("dlBtn").disabled = true;
   $("dlBar").hidden = false;
-  setEng("busy", "скачиваю и загружаю…");
+  setEng("busy", "скачиваю…");
   const r = await toOffscreen({ type: "prepare" });
   $("dlBar").hidden = true;
   if (!r.ok) setEng("bad", r.error || "ошибка");
@@ -81,13 +66,12 @@ chrome.runtime.onMessage.addListener((msg) => {
     if (msg.stage === "download") {
       $("dlBar").hidden = false;
       $("dlBar").value = msg.total ? msg.got / msg.total : 0;
-      $("dlText").textContent = `Скачиваю ${msg.file}: ${mb(msg.got)}${msg.total ? " из " + mb(msg.total) : ""}`;
+      $("dlText").textContent = `Скачиваю: ${mb(msg.got)}${msg.total ? " из " + mb(msg.total) : ""}`;
     } else {
-      setEng("busy", `загружаю: ${msg.stage}…`);
+      setEng("busy", "загружаю модель…");
     }
   }
   if (msg.type === "status") refresh();
-  if (msg.type === "bench") $("bench").textContent = msg.note;
 });
 
 // ---------- микрофон ----------
@@ -119,14 +103,17 @@ $("micGrant").onclick = async () => {
 
 // ---------- пробная запись (через тот же offscreen-документ, что и диктовка) ----------
 
+function showError(text) {
+  $("meta").replaceChildren(Object.assign(document.createElement("span"), { className: "err", textContent: text }));
+}
+
 let on = false;
 $("rec").onclick = async () => {
   const btn = $("rec");
   if (!on) {
     const r = await toOffscreen({ type: "start" });
     if (!r.ok) {
-      $("meta").innerHTML = "";
-      $("meta").append(Object.assign(document.createElement("span"), { className: "err", textContent: r.error }));
+      showError(r.error);
       checkMic();
       return;
     }
@@ -141,81 +128,93 @@ $("rec").onclick = async () => {
   btn.classList.remove("on");
   btn.textContent = "⏳ распознаю…";
   btn.disabled = true;
-  const t0 = performance.now();
   const r = await toOffscreen({ type: "stop" });
-  const total = Math.round(performance.now() - t0);
   btn.disabled = false;
   btn.textContent = "🎙 Записать";
-  if (!r.ok) {
-    $("meta").innerHTML = "";
-    $("meta").append(Object.assign(document.createElement("span"), { className: "err", textContent: r.error }));
-    return;
-  }
+  if (!r.ok) return showError(r.error);
   $("out").textContent = r.text || "(тишина)";
-  const where = r.engine === "server" ? "Linux-сервер" : r.backend === "webgpu" ? "WebGPU" : "WASM";
-  $("meta").textContent = `${r.duration} с речи → распознано за ${r.asr_ms} мс (${where}) · всего ${total} мс`;
-  $("benchBtn").disabled = false;
+  $("meta").textContent = "";
   refresh();
 };
 
-$("benchBtn").onclick = async () => {
-  $("benchBtn").disabled = true;
-  $("bench").textContent = "сравниваю… (каждый вариант прогоняется 3 раза, берётся лучший)";
-  const r = await toOffscreen({ type: "bench" });
-  $("benchBtn").disabled = false;
-  if (!r.ok) return ($("bench").textContent = r.error);
-  const ok = r.rows.filter((x) => x.ms != null);
-  const best = Math.min(...ok.map((x) => x.ms));
-  const tbl = document.createElement("table");
-  tbl.innerHTML = "<tr><th>Где</th><th>Время</th><th>Быстрее речи</th><th>Загрузка модели</th></tr>";
-  for (const x of r.rows) {
-    const tr = tbl.insertRow();
-    tr.insertCell().textContent = x.name;
-    if (x.error) {
-      const td = tr.insertCell();
-      td.colSpan = 3;
-      td.className = "err";
-      td.textContent = x.error;
-      continue;
+// ---------- сочетание клавиш ----------
+
+let listening = false;
+let pendingSingle = null;
+
+function showTrigger(t) {
+  $("trigLabel").textContent = label(t);
+  $("keyName").textContent = label(t);
+}
+
+$("trigSet").onclick = () => {
+  listening = !listening;
+  pendingSingle = null;
+  $("trigSet").classList.toggle("listening", listening);
+  $("trigSet").textContent = listening ? "Нажмите сочетание…" : "Изменить";
+  if (listening) $("trigSet").focus();
+};
+
+window.addEventListener(
+  "keydown",
+  async (ev) => {
+    if (!listening) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (ev.code === "Escape" && !pendingSingle) return $("trigSet").click(); // отмена
+    const r = fromKeyboardEvent(ev);
+    if (r.error) {
+      $("trigLabel").textContent = r.error;
+      return;
     }
-    const t = tr.insertCell();
-    t.className = "num" + (x.ms === best ? " best" : "");
-    t.textContent = `${Math.round(x.ms)} мс`;
-    tr.insertCell().textContent = `×${(r.seconds / (x.ms / 1000)).toFixed(0)}`;
-    tr.insertCell().textContent = x.loadMs ? `${(x.loadMs / 1000).toFixed(1)} с` : "—";
-  }
-  $("bench").innerHTML = `<div class="meta">Запись ${r.seconds.toFixed(1)} с</div>`;
-  $("bench").append(tbl);
-  refresh();
-};
+    if (r.pending) {
+      pendingSingle = r.single || null; // одиночный модификатор — примем, если отпустят без другой клавиши
+      $("trigLabel").textContent = label({ code: "…", ctrl: ev.ctrlKey, alt: ev.altKey, shift: ev.shiftKey });
+      return;
+    }
+    await saveTrigger(r.trigger);
+  },
+  true
+);
 
-// ---------- настройки ----------
+window.addEventListener(
+  "keyup",
+  async (ev) => {
+    if (!listening || !pendingSingle) return;
+    if (ev.code === pendingSingle.code) await saveTrigger(pendingSingle);
+  },
+  true
+);
 
-const KEYS = Object.keys(DEFAULTS);
+async function saveTrigger(t) {
+  listening = false;
+  pendingSingle = null;
+  await chrome.storage.sync.set({ trigger: t });
+  $("trigSet").classList.remove("listening");
+  $("trigSet").textContent = "Изменить";
+  showTrigger(t);
+}
+
+// ---------- прочие настройки ----------
+
 async function loadSettings() {
   const s = await getSettings();
-  for (const k of KEYS) {
+  for (const k of ["model", "clean", "smartSpacing"]) {
     const el = $(k);
-    if (!el) continue;
     if (el.type === "checkbox") el.checked = !!s[k];
     else el.value = s[k];
     el.onchange = save;
   }
-  updateKeyName();
+  showTrigger(s.trigger || DEFAULTS.trigger);
 }
+
 async function save() {
-  const s = {};
-  for (const k of KEYS) {
-    const el = $(k);
-    if (el) s[k] = el.type === "checkbox" ? el.checked : el.value.trim();
-  }
-  await chrome.storage.sync.set(s);
-  updateKeyName();
+  await chrome.storage.sync.set({
+    model: $("model").value,
+    clean: $("clean").value,
+    smartSpacing: $("smartSpacing").checked,
+  });
   refresh();
-}
-function updateKeyName() {
-  const sel = $("triggerCode");
-  $("keyName").textContent = sel.options[sel.selectedIndex].text.toLowerCase();
 }
 
 async function showLastError() {

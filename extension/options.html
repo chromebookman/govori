@@ -38,15 +38,11 @@
   #out { white-space: pre-wrap; background: var(--bg); border-radius: 10px; padding: 12px 14px; min-height: 52px; margin-top: 12px; }
   .meta { color: var(--muted); font-size: 13px; margin-top: 6px; min-height: 20px; }
   progress { width: 100%; height: 8px; accent-color: var(--accent); }
-  table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
-  th, td { text-align: left; padding: 8px 6px; border-top: 1px solid var(--line); vertical-align: top; }
-  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
-  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
-  td.best { color: var(--ok); font-weight: 700; }
   ol { margin: 0; padding-left: 20px; } ol li { margin: 6px 0; }
   kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; background: var(--bg); }
   .err { color: var(--bad); }
-  details summary { cursor: pointer; color: var(--muted); }
+  kbd.combo { font-size: 14px; padding: 4px 10px; }
+  #trigSet.listening { border-color: var(--accent); color: var(--accent); }
 </style>
 </head>
 <body>
@@ -78,14 +74,6 @@
       <select id="model"></select>
     </div>
     <div class="row">
-      <span class="label"><b>Где считать</b><span class="hint" id="backendInfo">WebGPU — на видеоядре, обычно быстрее. WASM — на процессоре, работает везде.</span></span>
-      <select id="backend">
-        <option value="auto">Авто (WebGPU, если есть)</option>
-        <option value="webgpu">WebGPU (видеоядро)</option>
-        <option value="wasm">WASM (процессор)</option>
-      </select>
-    </div>
-    <div class="row">
       <span class="label"><b>Файлы модели</b><span class="hint" id="dlText">—</span>
         <progress id="dlBar" max="1" value="0" hidden></progress></span>
       <button class="primary" id="dlBtn">Скачать</button>
@@ -95,51 +83,28 @@
   <section>
     <h2>Проверка</h2>
     <button class="primary" id="rec">🎙 Записать</button>
-    <button id="benchBtn" disabled title="Сначала сделайте запись">Сравнить скорость</button>
     <div id="out"></div>
     <div class="meta" id="meta"></div>
-    <div id="bench"></div>
   </section>
 
   <section>
     <h2>Настройки</h2>
     <div class="row">
-      <span class="label"><b>Клавиша диктовки</b><span class="hint">Удерживать — говорить, отпустить — вставить. Короткое нажатие — запись до следующего нажатия. <kbd>Esc</kbd> — отмена.</span></span>
-      <select id="triggerCode">
-        <option value="AltRight">Правый Alt</option>
-        <option value="ControlRight">Правый Ctrl</option>
-        <option value="AltLeft">Левый Alt</option>
-        <option value="ShiftRight">Правый Shift</option>
-        <option value="Backquote">` (ё)</option>
-        <option value="F12">F12 / последняя клавиша верхнего ряда</option>
-      </select>
+      <span class="label"><b>Сочетание клавиш</b><span class="hint">Удерживать — говорить, отпустить — текст вставится. Коротко нажать — запись до следующего нажатия. <kbd>Esc</kbd> — отмена.</span></span>
+      <kbd id="trigLabel" class="combo">Alt + V</kbd>
+      <button id="trigSet">Изменить</button>
     </div>
     <div class="row">
       <span class="label"><b>Чистка текста</b><span class="hint">Пунктуацию модель ставит сама. «Правила» убирают «э-э», «мм» и понимают «новая строка» / «новый абзац».</span></span>
       <select id="clean">
         <option value="rules">Правила</option>
         <option value="off">Без чистки</option>
-        <option value="llm">Правила + LLM (только Linux-сервер)</option>
       </select>
     </div>
     <div class="row">
       <span class="label"><b>Умные пробелы</b><span class="hint">Пробел перед вставкой и строчная буква, если продолжаете начатое предложение.</span></span>
       <input type="checkbox" id="smartSpacing" />
     </div>
-    <details>
-      <summary>Для продвинутых: Linux-сервер вместо браузера</summary>
-      <div class="row">
-        <span class="label"><b>Движок</b><span class="hint">Сервер из папки <code>server/</code> в Linux (Crostini). Нужен только если хотите нативную скорость CPU или LLM-чистку.</span></span>
-        <select id="engine">
-          <option value="browser">В браузере</option>
-          <option value="server">Linux-сервер</option>
-        </select>
-      </div>
-      <div class="row">
-        <span class="label"><b>Адрес сервера</b><span class="hint">Пусто — искать автоматически (localhost:8765, penguin.linux.test:8765).</span></span>
-        <input type="text" id="serverUrl" placeholder="авто" />
-      </div>
-    </details>
   </section>
 
   <section>
@@ -148,7 +113,7 @@
       <li>Нажмите «Скачать» выше — модель скачается один раз и дальше работает без интернета.</li>
       <li>Настройки ChromeOS → Система → Клавиатура и ввод → Языки и методы ввода → <b>Добавить метод ввода</b> → «Диктовка (русская раскладка)».</li>
       <li>Переключение методов ввода: <kbd>Ctrl</kbd>+<kbd>Пробел</kbd> (или значок раскладки внизу справа).</li>
-      <li>Встаньте в любое поле, зажмите <b id="keyName">правый Alt</b>, говорите, отпустите.</li>
+      <li>Встаньте в любое поле, зажмите <b id="keyName">Alt + V</b>, говорите, отпустите.</li>
       <li>Пока метод активен, обычная печать работает как раньше.</li>
     </ol>
   </section>

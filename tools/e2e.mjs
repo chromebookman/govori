@@ -23,11 +23,9 @@ const id = new URL(sw.url()).host;
 const page = await browser.newPage();
 page.on("console", (m) => console.log("[page]", m.text()));
 await page.goto(`chrome-extension://${id}/options.html`);
-await page.evaluate((b) => chrome.storage.sync.set({ backend: b }), backend);
-await page.reload();
 const txt = (sel) => page.$eval(sel, (e) => e.textContent);
 await new Promise((r) => setTimeout(r, 1500));
-console.log("состояние:", await txt("#engText"), "|", await txt("#backendInfo"), "|", await txt("#dlText"));
+console.log("состояние:", await txt("#engText"), "|", await txt("#dlText"), "| сочетание:", await txt("#trigLabel"));
 console.log("crossOriginIsolated (страница):", await page.evaluate(() => crossOriginIsolated));
 
 if ((await txt("#dlBtn")) === "Скачать") {
@@ -38,7 +36,7 @@ if ((await txt("#dlBtn")) === "Скачать") {
     await new Promise((r) => setTimeout(r, 2000));
     const s = (await txt("#dlText")) + " | " + (await txt("#engText"));
     if (s !== last) console.log("  ", s), (last = s);
-    if (/загружена за|ошиб|не удалось|cannot|error/i.test(s)) break;
+    if (/готова к работе|ошиб|не удалось|cannot|error/i.test(s)) break;
     if (Date.now() - t0 > 15 * 60e3) throw new Error("таймаут скачивания");
   }
 }
@@ -51,7 +49,10 @@ await page.waitForFunction(() => !document.getElementById("rec").disabled, { tim
 console.log("ТЕКСТ:", await txt("#out"));
 console.log("МЕТА:", await txt("#meta"));
 
-await page.click("#benchBtn");
-await page.waitForSelector("#bench table", { timeout: 300000 });
-console.log("СРАВНЕНИЕ:", await page.$eval("#bench", (e) => e.innerText.replace(/\n+/g, " | ")));
+// смена сочетания клавиш
+await page.click("#trigSet");
+await page.keyboard.down("Control"); await page.keyboard.down("Alt"); await page.keyboard.press("KeyD");
+await page.keyboard.up("Alt"); await page.keyboard.up("Control");
+console.log("новое сочетание:", await txt("#trigLabel"), JSON.stringify(await page.evaluate(() => chrome.storage.sync.get("trigger"))));
+console.log("на странице нет замеров:", !(await page.$("#benchBtn")) && !/мс/.test(await txt("body")));
 await browser.close();
