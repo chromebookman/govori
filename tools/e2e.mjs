@@ -24,6 +24,12 @@ const page = await browser.newPage();
 page.on("console", (m) => console.log("[page]", m.text()));
 await page.goto(`chrome-extension://${id}/options.html`);
 const txt = (sel) => page.$eval(sel, (e) => e.textContent);
+if (process.env.MODEL) {
+  await page.select("#model", process.env.MODEL);
+  if (process.env.WLANG) await page.select("#language", process.env.WLANG);
+  await new Promise((r) => setTimeout(r, 500));
+  console.log("модель выбрана:", await page.$eval("#model", (e) => e.options[e.selectedIndex].text), "| язык виден:", !(await page.$eval("#langRow", (e) => e.hidden)));
+}
 await new Promise((r) => setTimeout(r, 1500));
 console.log("состояние:", await txt("#engText"), "|", await txt("#dlText"), "| сочетание:", await txt("#trigLabel"));
 console.log("crossOriginIsolated (страница):", await page.evaluate(() => crossOriginIsolated));
@@ -54,5 +60,11 @@ await page.click("#trigSet");
 await page.keyboard.down("Control"); await page.keyboard.down("Alt"); await page.keyboard.press("KeyD");
 await page.keyboard.up("Alt"); await page.keyboard.up("Control");
 console.log("новое сочетание:", await txt("#trigLabel"), JSON.stringify(await page.evaluate(() => chrome.storage.sync.get("trigger"))));
+if (process.env.MODEL) {
+  page.on("dialog", (d) => d.accept());
+  await page.click("#dlBtn");
+  await new Promise((r) => setTimeout(r, 1500));
+  console.log("после удаления:", await txt("#dlText"), "|", await txt("#dlBtn"));
+}
 console.log("на странице нет замеров:", !(await page.$("#benchBtn")) && !/мс/.test(await txt("body")));
 await browser.close();

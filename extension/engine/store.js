@@ -55,8 +55,11 @@ export async function downloadState(spec, backend) {
   return { files, have, complete: have.every(Boolean) };
 }
 
-export async function deleteAllModels() {
-  await caches.delete(CACHE);
+// Удаляет файлы одной модели (для обоих бэкендов).
+export async function deleteModel(spec) {
+  const cache = await caches.open(CACHE);
+  const prefix = `https://huggingface.co/${spec.repo}/resolve/${spec.revision}/`;
+  for (const req of await cache.keys()) if (req.url.startsWith(prefix)) await cache.delete(req);
 }
 
 export async function storageUsage() {

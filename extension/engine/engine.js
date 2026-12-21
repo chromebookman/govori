@@ -3,6 +3,7 @@
 
 import { splitLongAudio } from "./chunk.js";
 import { joinSegments } from "./cleanup.js";
+import { WhisperEngine } from "./whisper.js";
 
 const SR = 16000;
 
@@ -14,6 +15,12 @@ export class AsrEngine {
    * @param loadFile  async (spec, name, {local}) => Uint8Array
    */
   static async create(ort, spec, backend, loadFile, onStage = () => {}) {
+    const e = spec.type === "whisper" ? await WhisperEngine.create(ort, spec, backend, loadFile, onStage) : null;
+    if (e) return withRecognize(e);
+    return AsrEngine.createTransducer(ort, spec, backend, loadFile, onStage);
+  }
+
+  static async createTransducer(ort, spec, backend, loadFile, onStage) {
     const e = new AsrEngine();
     e.ort = ort;
     e.spec = spec;
@@ -60,18 +67,8 @@ export class AsrEngine {
     return e;
   }
 
-  // Распознаёт запись любой длины: длинные режутся по паузам на куски ≤ ~25 с.
-  async recognize(samples) {
-    const t0 = now();
-    const chunks = splitLongAudio(samples, SR);
-    const texts = [];
-    const timing = { pre: 0, enc: 0, dec: 0 };
-    for (const c of chunks) {
-      const r = await this.recognizeChunk(c);
-      texts.push(r.text);
-      for (const k in timing) timing[k] += r.timing[k];
-    }
-    return { text: joinSegments(texts), chunks: chunks.length, timing, totalMs: now() - t0 };
+  recognize(samples, opts) {
+    return recognizeLong(this, samples, opts);
   }
 
   async recognizeChunk(samples) {
@@ -197,6 +194,27 @@ export class AsrEngine {
   async dispose() {
     for (const s of [this.pre, this.encoder, this.decoder, this.joint, this.decoderJoint]) await s?.release?.();
   }
+}
+
+// Распознаёт запись любой длины: длинные режутся по паузам на куски ≤ ~25 с.
+async function recognizeLong(engine, samples, opts = {}) {
+  const t0 = now();
+  const chunks = splitLongAudio(samples, SR);
+  const texts = [];
+  const timing = { pre: 0, enc: 0, dec: 0 };
+  let language;
+  for (const c of chunks) {
+    const r = await engine.recognizeChunk(c, opts);
+    texts.push(r.text);
+    language ??= r.language;
+    for (const k in timing) timing[k] += r.timing[k];
+  }
+  return { text: joinSegments(texts), chunks: chunks.length, timing, totalMs: now() - t0, language };
+}
+
+function withRecognize(e) {
+  e.recognize = (samples, opts) => recognizeLong(e, samples, opts);
+  return e;
 }
 
 function argmax(a, from, to) {

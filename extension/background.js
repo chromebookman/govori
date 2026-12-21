@@ -298,5 +298,5 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
 // Если настройки движка поменялись — подготовить новую модель.
 chrome.storage.onChanged.addListener((ch) => {
-  if (ch.model) toOffscreen({ type: "prepare" }).catch(() => {});
+  if (ch.model) toOffscreen({ type: "warmup" }).catch(() => {}); // только если уже скачана
 });

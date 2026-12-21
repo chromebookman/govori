@@ -53,6 +53,61 @@ export const MODELS = {
   },
 };
 
+// OpenAI Whisper (экспорт onnx-community). Декодер всегда на CPU (int8/q4), энкодер — на видеоядре или CPU.
+function whisper({ size, title, note, repo, revision, mels, enc, dec, sizeMB }) {
+  return {
+    title,
+    langs: "~100 языков, автоопределение",
+    note,
+    type: "whisper",
+    repo,
+    revision,
+    license: "MIT",
+    homepage: `https://huggingface.co/openai/whisper-${size}`,
+    preprocessor: { local: `engine/preprocessors/whisper${mels}.onnx` },
+    files: {
+      encoder: enc,
+      decoder: dec,
+      vocab: "vocab.json",
+      addedTokens: "added_tokens.json",
+      config: "config.json",
+    },
+    sizeMB,
+    multilingual: true,
+  };
+}
+
+Object.assign(MODELS, {
+  "whisper-tiny": whisper({
+    size: "tiny", mels: 80, title: "Whisper Tiny — 99 языков (OpenAI)",
+    note: "Самая маленькая и быстрая. Для русского заметно хуже GigaAM.",
+    repo: "onnx-community/whisper-tiny", revision: "ff4177021cc41f7db950912b73ea4fdf7d01d8e7",
+    enc: { webgpu: "onnx/encoder_model_fp16.onnx", wasm: "onnx/encoder_model_q4.onnx" },
+    dec: "onnx/decoder_model_merged_int8.onnx", sizeMB: { webgpu: 50, wasm: 45 },
+  }),
+  "whisper-base": whisper({
+    size: "base", mels: 80, title: "Whisper Base — 99 языков (OpenAI)",
+    note: "Маленькая и быстрая, точность средняя.",
+    repo: "onnx-community/whisper-base", revision: "27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c",
+    enc: { webgpu: "onnx/encoder_model_fp16.onnx", wasm: "onnx/encoder_model_q4.onnx" },
+    dec: "onnx/decoder_model_merged_int8.onnx", sizeMB: { webgpu: 100, wasm: 80 },
+  }),
+  "whisper-small": whisper({
+    size: "small", mels: 80, title: "Whisper Small — 99 языков (OpenAI)",
+    note: "Баланс скорости и точности для многих языков. Для русского GigaAM точнее.",
+    repo: "onnx-community/whisper-small", revision: "36050c46d777d46dc4b5f43f6d90574fc38f8732",
+    enc: { webgpu: "onnx/encoder_model_fp16.onnx", wasm: "onnx/encoder_model_q4.onnx" },
+    dec: "onnx/decoder_model_merged_int8.onnx", sizeMB: { webgpu: 340, wasm: 255 },
+  }),
+  "whisper-turbo": whisper({
+    size: "large-v3-turbo", mels: 128, title: "Whisper Large v3 Turbo — 99 языков (OpenAI)",
+    note: "Самая точная из Whisper, но большая и тяжёлая: нужна видеокарта (WebGPU), на процессоре — 10+ секунд на фразу.",
+    repo: "onnx-community/whisper-large-v3-turbo", revision: "360ebcde2559d60bb474678be3c1de9ef347d01a",
+    enc: { webgpu: "onnx/encoder_model_q4.onnx", wasm: "onnx/encoder_model_q4.onnx" },
+    dec: "onnx/decoder_model_merged_q4.onnx", sizeMB: { webgpu: 760, wasm: 760 },
+  }),
+});
+
 export const DEFAULT_MODEL = "gigaam-v4";
 
 export function fileUrl(spec, name) {
@@ -61,9 +116,7 @@ export function fileUrl(spec, name) {
 
 // Список удалённых файлов модели для выбранного бэкенда.
 export function remoteFiles(spec, backend) {
-  const f = spec.files;
-  const list = [f.encoder[backend], f.vocab];
-  if (f.decoder) list.push(f.decoder, f.joint);
-  if (f.decoderJoint) list.push(f.decoderJoint);
+  const list = [];
+  for (const v of Object.values(spec.files)) list.push(typeof v === "string" ? v : v[backend]);
   return list;
 }

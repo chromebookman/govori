@@ -3,6 +3,7 @@ import { DEFAULT_TRIGGER } from "./shortcut.js";
 
 export const DEFAULTS = {
   model: "gigaam-v4",        // см. engine/models.js
+  language: "auto",          // для многоязычных моделей (Whisper): auto или код языка
   clean: "rules",            // rules | off
   trigger: DEFAULT_TRIGGER,  // сочетание клавиш
   smartSpacing: true,        // пробел и регистр по контексту курсора

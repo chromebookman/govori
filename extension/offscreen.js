@@ -5,7 +5,7 @@ import { getSettings } from "./common.js";
 import { getEngine, resolveBackend, dropAllExcept, dropEngine } from "./engine/runtime.js";
 import { applyRules } from "./engine/cleanup.js";
 import { MODELS } from "./engine/models.js";
-import { downloadState, deleteAllModels, storageUsage } from "./engine/store.js";
+import { downloadState, deleteModel, storageUsage } from "./engine/store.js";
 
 const rec = new Recorder();
 let recording = false;
@@ -62,7 +62,7 @@ async function transcribe(audio, s) {
   const p = await prepare(s);
   if (!p.ok) throw new Error(p.error);
   const eng = await getEngine(s.model, p.backend);
-  const r = await eng.recognize(audio);
+  const r = await eng.recognize(audio, { language: s.language });
   return { text: s.clean === "off" ? r.text : applyRules(r.text) };
 }
 
@@ -79,16 +79,22 @@ async function handle(msg) {
     }
     case "prepare":
       return prepare();
+    case "warmup": {
+      const s = await getSettings();
+      if (await isDownloaded(s.model)) prepare(s);
+      return { ok: true };
+    }
     case "status": {
       const s = await getSettings();
       const { promise, ...st } = status;
       void promise;
       return { status: st, downloaded: await isDownloaded(s.model), usage: await storageUsage() };
     }
-    case "deleteModels": {
-      for (const id of Object.keys(MODELS)) for (const b of ["webgpu", "wasm"]) await dropEngine(id, b);
-      await deleteAllModels();
-      status = { state: "idle" };
+    case "deleteModel": {
+      const id = (await getSettings()).model;
+      for (const b of ["webgpu", "wasm"]) await dropEngine(id, b);
+      await deleteModel(MODELS[id]);
+      if (status.model === id) status = { state: "idle" };
       return { ok: true };
     }
     case "start": {

@@ -7,7 +7,19 @@ const mb = (b) => (b / 1e6).toFixed(0) + " МБ";
 
 // ---------- модель ----------
 
-for (const [id, m] of Object.entries(MODELS)) $("model").append(new Option(m.title, id));
+for (const [id, m] of Object.entries(MODELS)) {
+  const size = m.sizeMB.webgpu >= 1000 ? (m.sizeMB.webgpu / 1000).toFixed(1) + " ГБ" : m.sizeMB.webgpu + " МБ";
+  $("model").append(new Option(`${m.title}${id === "gigaam-v4" ? " ★" : ""} · ${size}`, id));
+}
+
+const LANGS = [
+  ["auto", "Автоматически"], ["ru", "Русский"], ["en", "English"], ["uk", "Українська"], ["be", "Беларуская"],
+  ["kk", "Қазақша"], ["uz", "Oʻzbek"], ["ka", "ქართული"], ["hy", "Հայերեն"], ["az", "Azərbaycan"],
+  ["tr", "Türkçe"], ["de", "Deutsch"], ["fr", "Français"], ["es", "Español"], ["it", "Italiano"],
+  ["pt", "Português"], ["pl", "Polski"], ["nl", "Nederlands"], ["he", "עברית"], ["ar", "العربية"],
+  ["zh", "中文"], ["ja", "日本語"], ["ko", "한국어"], ["hi", "हिन्दी"],
+];
+for (const [code, name] of LANGS) $("language").append(new Option(name, code));
 $("credits").innerHTML =
   "Модели: " +
   Object.values(MODELS)
@@ -19,13 +31,14 @@ async function refresh() {
   const s = await getSettings();
   const m = MODELS[s.model];
   $("modelInfo").textContent = `${m.langs}. ${m.note}`;
+  $("langRow").hidden = m.type !== "whisper";
 
   const st = await toOffscreen({ type: "status" }).catch((e) => ({ error: String(e) }));
   if (st.error) return setEng("bad", st.error);
 
   if (st.downloaded) {
-    $("dlText").textContent = `Скачана · на диске ${mb(st.usage)}`;
-    $("dlBtn").textContent = "Удалить модели";
+    $("dlText").textContent = `Скачана · все модели занимают ${mb(st.usage)}`;
+    $("dlBtn").textContent = "Удалить эту модель";
   } else {
     $("dlText").textContent = `Не скачана · ~${m.sizeMB.webgpu} МБ, один раз`;
     $("dlBtn").textContent = "Скачать";
@@ -47,8 +60,8 @@ function setEng(cls, text) {
 
 $("dlBtn").onclick = async () => {
   if ($("dlBtn").textContent.startsWith("Удалить")) {
-    if (!confirm("Удалить скачанные модели? Их придётся скачать заново.")) return;
-    await toOffscreen({ type: "deleteModels" });
+    if (!confirm("Удалить эту модель с диска? Чтобы снова ей пользоваться, её придётся скачать заново.")) return;
+    await toOffscreen({ type: "deleteModel" });
     return refresh();
   }
   $("dlBtn").disabled = true;
@@ -199,7 +212,7 @@ async function saveTrigger(t) {
 
 async function loadSettings() {
   const s = await getSettings();
-  for (const k of ["model", "clean", "smartSpacing"]) {
+  for (const k of ["model", "language", "clean", "smartSpacing"]) {
     const el = $(k);
     if (el.type === "checkbox") el.checked = !!s[k];
     else el.value = s[k];
@@ -211,6 +224,7 @@ async function loadSettings() {
 async function save() {
   await chrome.storage.sync.set({
     model: $("model").value,
+    language: $("language").value,
     clean: $("clean").value,
     smartSpacing: $("smartSpacing").checked,
   });

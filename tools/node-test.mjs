@@ -28,8 +28,8 @@ console.log(`\nзагрузка ${modelId}/${backend}: ${((performance.now() - t
 for (const f of files) {
   const raw = execFileSync("ffmpeg", ["-loglevel", "error", "-i", f, "-ac", "1", "-ar", "16000", "-f", "f32le", "-"], { maxBuffer: 1 << 30 });
   const x = new Float32Array(raw.buffer, raw.byteOffset, raw.length / 4);
-  const r = await eng.recognize(x);
+  const r = await eng.recognize(x, { language: process.env.WLANG || "auto" });
   const tm = Object.entries(r.timing).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(", ");
-  console.log(`--- ${path.basename(f)}: ${(x.length / 16000).toFixed(1)} с аудио → ${r.totalMs.toFixed(0)} мс (${tm}; кусков ${r.chunks})`);
+  console.log(`--- ${path.basename(f)}: ${(x.length / 16000).toFixed(1)} с аудио → ${r.totalMs.toFixed(0)} мс (${tm}; кусков ${r.chunks}${r.language ? "; язык " + r.language : ""})`);
   console.log(applyRules(r.text));
 }
