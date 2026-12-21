@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Локальная диктовка",
-  "short_name": "Диктовка",
-  "version": "0.2.0",
-  "description": "Голосовой ввод в любое поле ChromeOS. Распознавание прямо в браузере (WebGPU), без облака: GigaAM для русского, Parakeet для 25 языков.",
+  "name": "__MSG_name__",
+  "short_name": "__MSG_short__",
+  "version": "0.3.0",
+  "description": "__MSG_description__",
   "minimum_chrome_version": "116",
   "permissions": [
     "input",
@@ -21,7 +21,7 @@
   },
   "options_page": "options.html",
   "action": {
-    "default_title": "Диктовка: настройки",
+    "default_title": "__MSG_action__",
     "default_icon": "icons/icon32.png"
   },
   "icons": {
@@ -32,7 +32,7 @@
   },
   "input_components": [
     {
-      "name": "Диктовка (русская раскладка)",
+      "name": "Govori (RU keyboard)",
       "id": "dictation_ru",
       "language": "ru",
       "layouts": [
@@ -40,9 +40,9 @@
       ]
     },
     {
-      "name": "Диктовка (английская раскладка)",
+      "name": "Govori (US keyboard)",
       "id": "dictation_us",
-      "language": "ru",
+      "language": "en",
       "layouts": [
         "us"
       ]
@@ -56,5 +56,7 @@
   },
   "cross_origin_opener_policy": {
     "value": "same-origin"
-  }
+  },
+  "default_locale": "en",
+  "homepage_url": "https://github.com/chromebookman/govori"
 }

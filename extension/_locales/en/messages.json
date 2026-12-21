@@ -1,0 +1,6 @@
+{
+  "name": { "message": "Govori — offline voice typing" },
+  "short": { "message": "Govori" },
+  "description": { "message": "Hold a key, speak, release: text appears in any field on ChromeOS. Speech recognition runs on your device, no cloud." },
+  "action": { "message": "Govori settings" }
+}

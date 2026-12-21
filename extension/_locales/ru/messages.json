@@ -1,0 +1,6 @@
+{
+  "name": { "message": "Govori — офлайн-диктовка" },
+  "short": { "message": "Govori" },
+  "description": { "message": "Зажмите клавишу, скажите, отпустите — текст появится в любом поле ChromeOS. Распознавание на устройстве, без облака." },
+  "action": { "message": "Настройки Govori" }
+}
