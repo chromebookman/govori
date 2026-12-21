@@ -6,6 +6,7 @@ import { getEngine, resolveBackend, dropAllExcept, dropEngine } from "./engine/r
 import { applyRules } from "./engine/cleanup.js";
 import { MODELS } from "./engine/models.js";
 import { downloadState, deleteModel, storageUsage } from "./engine/store.js";
+import { t } from "./i18n.js";
 
 const rec = new Recorder();
 let recording = false;
@@ -36,7 +37,7 @@ async function prepare(s) {
         break;
       } catch (e) {
         if (backend === "webgpu") {
-          console.warn("WebGPU не сработал, переключаюсь на процессор:", e);
+          console.warn("WebGPU failed, falling back to CPU:", e);
           await dropEngine(s.model, "webgpu");
           backend = "wasm";
           continue;
@@ -101,7 +102,7 @@ async function handle(msg) {
       if (recording) return { ok: true };
       const s = await getSettings();
       if (!(await isDownloaded(s.model))) {
-        return { ok: false, error: "Модель ещё не скачана — откройте настройки диктовки и нажмите «Скачать»." };
+        return { ok: false, error: t("errNotDownloaded") };
       }
       prepare(s); // грузим модель в память параллельно с записью
       try {
@@ -131,10 +132,10 @@ async function handle(msg) {
 
 function micError(e) {
   if (e && (e.name === "NotAllowedError" || e.name === "SecurityError")) {
-    return "Нет доступа к микрофону. Откройте настройки расширения и нажмите «Разрешить микрофон».";
+    return t("errMicDenied");
   }
-  if (e && e.name === "NotFoundError") return "Микрофон не найден.";
-  return "Ошибка микрофона: " + (e?.message || e);
+  if (e && e.name === "NotFoundError") return t("errMicMissing");
+  return t("errMic", { msg: e?.message || e });
 }
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {

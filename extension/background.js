@@ -7,6 +7,7 @@
 
 import { DEFAULTS, getSettings } from "./common.js";
 import { matchesDown, isPartOf, DEFAULT_TRIGGER } from "./shortcut.js";
+import { t } from "./i18n.js";
 
 // chrome.input.ime есть только в ChromeOS; на других ОС работает только страница настроек.
 const ime = chrome.input?.ime;
@@ -44,7 +45,7 @@ async function ensureOffscreen() {
   await chrome.offscreen.createDocument({
     url: "offscreen.html",
     reasons: ["USER_MEDIA", "CLIPBOARD"],
-    justification: "Запись голоса для диктовки и копирование текста, если поле ввода потеряло фокус.",
+    justification: t("offscreenWhy"),
   });
 }
 
@@ -90,7 +91,7 @@ function fmt(sec) {
 }
 
 function flashError(msg) {
-  console.warn("[диктовка]", msg);
+  console.warn("[govori]", msg);
   chrome.storage.session.set({ lastError: msg, lastErrorAt: Date.now() });
   showComposition("⚠ " + msg.slice(0, 80));
   const ctx = st.recContext ?? st.contextID;
@@ -105,13 +106,13 @@ async function startRecording(mode) {
   st.mode = mode;
   st.recContext = st.contextID;
   st.recBefore = st.before;
-  showComposition("🎙 говорите…");
+  showComposition(t("speak"));
   updateMenu();
   const r = await toOffscreen({ type: "start" }).catch((e) => ({ ok: false, error: String(e) }));
   if (!r?.ok) {
     st.recording = false;
     updateMenu();
-    flashError(r?.error || "не удалось включить микрофон");
+    flashError(r?.error || t("micFailed"));
   }
 }
 
@@ -126,7 +127,7 @@ async function stopRecording(cancel = false) {
     st.recContext = null;
     return;
   }
-  showComposition("⏳ распознаю…");
+  showComposition(t("recognizing"));
   const r = await toOffscreen({ type: "stop" }).catch((e) => ({ ok: false, error: String(e) }));
   st.busy = false;
   updateMenu();
@@ -134,7 +135,7 @@ async function stopRecording(cancel = false) {
   st.recContext = null;
   if (!r?.ok) {
     st.recContext = contextID;
-    flashError(r?.error || "ошибка распознавания");
+    flashError(r?.error || t("asrFailed"));
     st.recContext = null;
     return;
   }
@@ -258,8 +259,8 @@ function updateMenu() {
     .setMenuItems({
       engineID: st.engineID,
       items: [
-        { id: "toggle", label: st.recording ? "■ Остановить диктовку" : st.busy ? "⏳ Распознаю…" : "🎙 Начать диктовку" },
-        { id: "options", label: "Настройки диктовки…" },
+        { id: "toggle", label: st.recording ? t("menuStop") : st.busy ? t("menuBusy") : t("menuStart") },
+        { id: "options", label: t("menuSettings") },
       ],
     })
     .catch(() => {});

@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Govori — настройки</title>
+<title>Govori</title>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <style>
   :root {
@@ -14,6 +14,7 @@
     :root { --bg: #17171a; --card: #212126; --ink: #ecebe8; --muted: #a3a29e; --line: #34343a; --accent: #fb923c; --on-accent: #1d1d1b; --ok: #4ade80; --bad: #f87171; }
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, "Roboto", sans-serif; }
   main { max-width: 760px; margin: 0 auto; padding: 40px 20px 80px; }
   h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.01em; }
@@ -48,77 +49,77 @@
 <body>
 <main>
   <h1>Govori</h1>
-  <p class="lead">Голос → текст в любом поле ChromeOS. Модель работает прямо в браузере на вашем устройстве — звук никуда не отправляется.</p>
+  <p class="lead" data-i18n="lead"></p>
 
   <section>
-    <h2>Состояние</h2>
+    <h2 data-i18n="secStatus"></h2>
     <div class="row">
       <span class="dot" id="engDot"></span>
-      <span class="label"><b>Модель распознавания</b><span class="hint" id="engText">проверяю…</span></span>
+      <span class="label"><b data-i18n="engLabel"></b><span class="hint" id="engText">…</span></span>
     </div>
     <div class="row">
       <span class="dot" id="micDot"></span>
-      <span class="label"><b>Микрофон</b><span class="hint" id="micText">проверяю…</span></span>
-      <button class="primary" id="micGrant">Разрешить микрофон</button>
+      <span class="label"><b data-i18n="micLabel"></b><span class="hint" id="micText">…</span></span>
+      <button class="primary" id="micGrant" data-i18n="micGrant"></button>
     </div>
     <div class="row" id="errRow" hidden>
       <span class="dot bad"></span>
-      <span class="label"><b>Последняя ошибка</b><span class="hint err" id="errText"></span></span>
+      <span class="label"><b data-i18n="lastError"></b><span class="hint err" id="errText"></span></span>
     </div>
   </section>
 
   <section>
-    <h2>Модель</h2>
+    <h2 data-i18n="secModel"></h2>
     <div class="row">
-      <span class="label"><b>Язык и модель</b><span class="hint" id="modelInfo"></span></span>
+      <span class="label"><b data-i18n="modelLabel"></b><span class="hint" id="modelInfo"></span></span>
       <select id="model"></select>
     </div>
     <div class="row" id="langRow" hidden>
-      <span class="label"><b>Язык речи</b><span class="hint">«Автоматически» — модель сама определит язык каждой фразы. Если говорите на одном языке, лучше выбрать его: так точнее.</span></span>
+      <span class="label"><b data-i18n="speechLang"></b><span class="hint" data-i18n="speechLangHint"></span></span>
       <select id="language"></select>
     </div>
     <div class="row">
-      <span class="label"><b>Файлы модели</b><span class="hint" id="dlText">—</span>
+      <span class="label"><b data-i18n="filesLabel"></b><span class="hint" id="dlText">—</span>
         <progress id="dlBar" max="1" value="0" hidden></progress></span>
-      <button class="primary" id="dlBtn">Скачать</button>
+      <button class="primary" id="dlBtn" data-i18n="dlBtn"></button>
     </div>
   </section>
 
   <section>
-    <h2>Проверка</h2>
-    <button class="primary" id="rec">🎙 Записать</button>
+    <h2 data-i18n="secCheck"></h2>
+    <button class="primary" id="rec" data-i18n="rec"></button>
     <div id="out"></div>
     <div class="meta" id="meta"></div>
   </section>
 
   <section>
-    <h2>Настройки</h2>
+    <h2 data-i18n="secSettings"></h2>
     <div class="row">
-      <span class="label"><b>Сочетание клавиш</b><span class="hint">Удерживать — говорить, отпустить — текст вставится. Коротко нажать — запись до следующего нажатия. <kbd>Esc</kbd> — отмена.</span></span>
+      <span class="label"><b data-i18n="shortcut"></b><span class="hint" data-i18n-html="shortcutHint"></span></span>
       <kbd id="trigLabel" class="combo">Alt + V</kbd>
-      <button id="trigSet">Изменить</button>
+      <button id="trigSet" data-i18n="change"></button>
     </div>
     <div class="row">
-      <span class="label"><b>Чистка текста</b><span class="hint">Пунктуацию модель ставит сама. «Правила» убирают «э-э», «мм» и понимают «новая строка» / «новый абзац».</span></span>
+      <span class="label"><b data-i18n="clean"></b><span class="hint" data-i18n="cleanHint"></span></span>
       <select id="clean">
-        <option value="rules">Правила</option>
-        <option value="off">Без чистки</option>
+        <option value="rules" data-i18n="cleanRules"></option>
+        <option value="off" data-i18n="cleanOff"></option>
       </select>
     </div>
     <div class="row">
-      <span class="label"><b>Умные пробелы</b><span class="hint">Пробел перед вставкой и строчная буква, если продолжаете начатое предложение.</span></span>
+      <span class="label"><b data-i18n="smartSpacing"></b><span class="hint" data-i18n="smartSpacingHint"></span></span>
       <input type="checkbox" id="smartSpacing" />
     </div>
   </section>
 
   <section>
-    <h2>Как пользоваться</h2>
+    <h2 data-i18n="secHow"></h2>
     <ol>
-      <li>Нажмите «Скачать» выше — модель скачается один раз и дальше работает без интернета.</li>
-      <li>Настройки ChromeOS → Система → Клавиатура и ввод → Языки и методы ввода → <b>Добавить метод ввода</b> → «Govori (RU keyboard)».</li>
-      <li>Переключение методов ввода: <kbd>Ctrl</kbd>+<kbd>Пробел</kbd> (или значок раскладки внизу справа).</li>
-      <li>Встаньте в любое поле, зажмите <b id="keyName">Alt + V</b>, говорите, отпустите.</li>
-      <li>Пока метод активен, обычная печать работает как раньше.</li>
+      <li data-i18n-html="how1"></li>
+      <li data-i18n-html="how2"></li>
+      <li data-i18n-html="how3"></li>
+      <li data-i18n-html="how4"></li>
+      <li data-i18n-html="how5"></li>
     </ol>
   </section>
 

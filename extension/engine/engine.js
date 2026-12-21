@@ -28,12 +28,12 @@ export class AsrEngine {
     const light = backend === "cpu" ? ["cpu"] : ["wasm"]; // маленькие модели — всегда на CPU
     const heavy = backend === "cpu" ? ["cpu"] : [backend];
     const encKey = backend === "webgpu" ? "webgpu" : "wasm";
-    const opts = (eps) => ({ executionProviders: eps, graphOptimizationLevel: "all" });
+    const opts = (eps) => ({ executionProviders: eps, graphOptimizationLevel: "all", logSeverityLevel: 3 });
 
-    onStage("препроцессор");
+    onStage("preprocessor");
     e.pre = await ort.InferenceSession.create(await loadFile(spec, spec.preprocessor.local, { local: true }), opts(light));
 
-    onStage("словарь");
+    onStage("vocab");
     const vocabText = new TextDecoder().decode(await loadFile(spec, spec.files.vocab));
     e.vocab = [];
     for (const line of vocabText.split("\n")) {
@@ -46,23 +46,23 @@ export class AsrEngine {
     if (e.blank < 0) e.blank = e.vocabSize - 1;
 
     if (spec.type === "gigaam-rnnt") {
-      onStage("декодер");
+      onStage("decoder");
       e.decoder = await ort.InferenceSession.create(await loadFile(spec, spec.files.decoder), opts(light));
       e.joint = await ort.InferenceSession.create(await loadFile(spec, spec.files.joint), opts(light));
     } else if (spec.type === "nemo-tdt") {
-      onStage("декодер");
+      onStage("decoder");
       e.decoderJoint = await ort.InferenceSession.create(await loadFile(spec, spec.files.decoderJoint), opts(light));
     } else {
-      throw new Error("Неизвестный тип модели: " + spec.type);
+      throw new Error("Unknown model type: " + spec.type);
     }
 
-    onStage("энкодер");
+    onStage("encoder");
     let encBytes = await loadFile(spec, spec.files.encoder[encKey]);
     e.encoder = await ort.InferenceSession.create(encBytes, opts(heavy));
     encBytes = null;
 
     // прогрев (первый запуск на WebGPU компилирует шейдеры)
-    onStage("прогрев");
+    onStage("warmup");
     await e.recognizeChunk(new Float32Array(SR));
     return e;
   }

@@ -30,13 +30,13 @@ export class WhisperEngine {
     const light = backend === "cpu" ? ["cpu"] : ["wasm"];
     const heavy = backend === "cpu" ? ["cpu"] : [backend];
     const encKey = backend === "webgpu" ? "webgpu" : "wasm";
-    const opts = (eps) => ({ executionProviders: eps, graphOptimizationLevel: "all" });
+    const opts = (eps) => ({ executionProviders: eps, graphOptimizationLevel: "all", logSeverityLevel: 3 });
     const json = async (name) => JSON.parse(new TextDecoder().decode(await loadFile(spec, name)));
 
-    onStage("препроцессор");
+    onStage("preprocessor");
     e.pre = await ort.InferenceSession.create(await loadFile(spec, spec.preprocessor.local, { local: true }), opts(light));
 
-    onStage("словарь");
+    onStage("vocab");
     const tokens = { ...(await json(spec.files.vocab)), ...(await json(spec.files.addedTokens)) };
     e.id2tok = [];
     for (const [t, id] of Object.entries(tokens)) e.id2tok[id] = t;
@@ -58,14 +58,14 @@ export class WhisperEngine {
     e.headDim = cfg.d_model / cfg.decoder_attention_heads;
     e.maxLen = cfg.max_target_positions || 448;
 
-    onStage("декодер");
+    onStage("decoder");
     e.decoder = await ort.InferenceSession.create(await loadFile(spec, spec.files.decoder), opts(light));
     e.pastNames = e.decoder.inputNames.filter((n) => n.startsWith("past_key_values."));
 
-    onStage("энкодер");
+    onStage("encoder");
     e.encoder = await ort.InferenceSession.create(await loadFile(spec, spec.files.encoder[encKey]), opts(heavy));
 
-    onStage("прогрев");
+    onStage("warmup");
     await e.recognizeChunk(new Float32Array(SR), { language: "en" });
     return e;
   }

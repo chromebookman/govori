@@ -1,5 +1,6 @@
 // Скачивание файлов моделей с HuggingFace и хранение в Cache Storage расширения.
 import { fileUrl, remoteFiles } from "./models.js";
+import { t } from "../i18n.js";
 
 const CACHE = "asr-models-v1";
 
@@ -22,7 +23,7 @@ async function download(url, cache, onProgress) {
     try {
       // при обрыве продолжаем с того же места (HTTP Range)
       const r = await fetch(url, { mode: "cors", credentials: "omit", headers: got ? { Range: `bytes=${got}-` } : {} });
-      if (got && r.status !== 206) throw new Error("сервер не поддерживает докачку");
+      if (got && r.status !== 206) throw new Error(t("errNoResume"));
       if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { fatal: r.status === 404 || r.status === 403 });
       if (!total) total = Number(r.headers.get("content-length")) || 0;
       const reader = r.body.getReader();
@@ -36,10 +37,10 @@ async function download(url, cache, onProgress) {
           onProgress(got, total);
         }
       }
-      if (total && got < total) throw new Error("соединение оборвалось");
+      if (total && got < total) throw new Error(t("errConnLost"));
       break;
     } catch (e) {
-      if (e.fatal || attempt >= 6) throw new Error(`Не удалось скачать ${url.split("/").pop()}: ${e.message}`);
+      if (e.fatal || attempt >= 6) throw new Error(t("errDownload", { file: url.split("/").pop(), msg: e.message }));
       await new Promise((res) => setTimeout(res, 1000 * (attempt + 1)));
     }
   }

@@ -7,9 +7,9 @@
 
 export const MODELS = {
   "gigaam-v4": {
-    title: "GigaAM v4 — русский (Сбер)",
-    langs: "Русский (+ английские слова)",
-    note: "Сама ставит пунктуацию и пишет числа цифрами. Лучший выбор для русского.",
+    title: { en: "GigaAM v4 — Russian (Sber)", ru: "GigaAM v4 — русский (Сбер)" },
+    langs: { en: "Russian (+ English words)", ru: "Русский (+ английские слова)" },
+    note: { en: "Adds punctuation and writes numbers as digits. The best choice for Russian.", ru: "Сама ставит пунктуацию и пишет числа цифрами. Лучший выбор для русского." },
     type: "gigaam-rnnt",
     repo: "istupakov/gigaam-v4-onnx",
     revision: "ca06ac6f19de8e321a12e6a7804fc0975a04d293",
@@ -31,9 +31,9 @@ export const MODELS = {
   },
 
   "parakeet-v3": {
-    title: "Parakeet TDT 0.6B v3 — 25 языков (NVIDIA)",
-    langs: "Английский, русский, украинский, немецкий, французский, испанский, итальянский, польский и ещё 17 европейских",
-    note: "Многоязычная, с пунктуацией. Тяжелее GigaAM; для русского GigaAM точнее.",
+    title: { en: "Parakeet TDT 0.6B v3 — 25 languages (NVIDIA)", ru: "Parakeet TDT 0.6B v3 — 25 языков (NVIDIA)" },
+    langs: { en: "English, Russian, Ukrainian, German, French, Spanish, Italian, Polish and 17 more European languages", ru: "Английский, русский, украинский, немецкий, французский, испанский, итальянский, польский и ещё 17 европейских" },
+    note: { en: "Multilingual, with punctuation. Heavier than GigaAM; for Russian, GigaAM is more accurate.", ru: "Многоязычная, с пунктуацией. Тяжелее GigaAM; для русского GigaAM точнее." },
     type: "nemo-tdt",
     repo: "istupakov/parakeet-tdt-0.6b-v3-onnx",
     revision: "2b137ccbd5ba5421c1e1391a227af0ab94a9beb5",
@@ -57,7 +57,7 @@ export const MODELS = {
 function whisper({ size, title, note, repo, revision, mels, enc, dec, sizeMB }) {
   return {
     title,
-    langs: "~100 языков, автоопределение",
+    langs: { en: "~100 languages, auto-detected", ru: "~100 языков, автоопределение" },
     note,
     type: "whisper",
     repo,
@@ -79,29 +79,29 @@ function whisper({ size, title, note, repo, revision, mels, enc, dec, sizeMB }) 
 
 Object.assign(MODELS, {
   "whisper-tiny": whisper({
-    size: "tiny", mels: 80, title: "Whisper Tiny — 99 языков (OpenAI)",
-    note: "Самая маленькая и быстрая. Для русского заметно хуже GigaAM.",
+    size: "tiny", mels: 80, title: { en: "Whisper Tiny — 99 languages (OpenAI)", ru: "Whisper Tiny — 99 языков (OpenAI)" },
+    note: { en: "The smallest and fastest. Noticeably worse than GigaAM for Russian.", ru: "Самая маленькая и быстрая. Для русского заметно хуже GigaAM." },
     repo: "onnx-community/whisper-tiny", revision: "ff4177021cc41f7db950912b73ea4fdf7d01d8e7",
     enc: { webgpu: "onnx/encoder_model_fp16.onnx", wasm: "onnx/encoder_model_q4.onnx" },
     dec: "onnx/decoder_model_merged_int8.onnx", sizeMB: { webgpu: 50, wasm: 45 },
   }),
   "whisper-base": whisper({
-    size: "base", mels: 80, title: "Whisper Base — 99 языков (OpenAI)",
-    note: "Маленькая и быстрая, точность средняя.",
+    size: "base", mels: 80, title: { en: "Whisper Base — 99 languages (OpenAI)", ru: "Whisper Base — 99 языков (OpenAI)" },
+    note: { en: "Small and fast, average accuracy.", ru: "Маленькая и быстрая, точность средняя." },
     repo: "onnx-community/whisper-base", revision: "27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c",
     enc: { webgpu: "onnx/encoder_model_fp16.onnx", wasm: "onnx/encoder_model_q4.onnx" },
     dec: "onnx/decoder_model_merged_int8.onnx", sizeMB: { webgpu: 100, wasm: 80 },
   }),
   "whisper-small": whisper({
-    size: "small", mels: 80, title: "Whisper Small — 99 языков (OpenAI)",
-    note: "Баланс скорости и точности для многих языков. Для русского GigaAM точнее.",
+    size: "small", mels: 80, title: { en: "Whisper Small — 99 languages (OpenAI)", ru: "Whisper Small — 99 языков (OpenAI)" },
+    note: { en: "A balance of speed and accuracy for many languages. For Russian, GigaAM is more accurate.", ru: "Баланс скорости и точности для многих языков. Для русского GigaAM точнее." },
     repo: "onnx-community/whisper-small", revision: "36050c46d777d46dc4b5f43f6d90574fc38f8732",
     enc: { webgpu: "onnx/encoder_model_fp16.onnx", wasm: "onnx/encoder_model_q4.onnx" },
     dec: "onnx/decoder_model_merged_int8.onnx", sizeMB: { webgpu: 340, wasm: 255 },
   }),
   "whisper-turbo": whisper({
-    size: "large-v3-turbo", mels: 128, title: "Whisper Large v3 Turbo — 99 языков (OpenAI)",
-    note: "Самая точная из Whisper, но большая и тяжёлая: нужна видеокарта (WebGPU), на процессоре — 10+ секунд на фразу.",
+    size: "large-v3-turbo", mels: 128, title: { en: "Whisper Large v3 Turbo — 99 languages (OpenAI)", ru: "Whisper Large v3 Turbo — 99 языков (OpenAI)" },
+    note: { en: "The most accurate Whisper, but large and heavy: needs a GPU (WebGPU); on CPU it takes 10+ seconds per phrase.", ru: "Самая точная из Whisper, но большая и тяжёлая: нужна видеокарта (WebGPU), на процессоре — 10+ секунд на фразу." },
     repo: "onnx-community/whisper-large-v3-turbo", revision: "360ebcde2559d60bb474678be3c1de9ef347d01a",
     enc: { webgpu: "onnx/encoder_model_q4.onnx", wasm: "onnx/encoder_model_q4.onnx" },
     dec: "onnx/decoder_model_merged_q4.onnx", sizeMB: { webgpu: 760, wasm: 760 },

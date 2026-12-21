@@ -1,19 +1,25 @@
 import { DEFAULTS, getSettings, toOffscreen } from "./common.js";
 import { MODELS } from "./engine/models.js";
 import { label, fromKeyboardEvent } from "./shortcut.js";
+import { LANG, t, tr, size } from "./i18n.js";
 
 const $ = (id) => document.getElementById(id);
-const mb = (b) => (b / 1e6).toFixed(0) + " МБ";
+const mb = (b) => size(b / 1e6);
+const shortName = (m) => tr(m.title).split(" — ")[0];
+
+document.documentElement.lang = LANG;
+document.title = t("pageTitle");
+for (const el of document.querySelectorAll("[data-i18n]")) el.textContent = t(el.dataset.i18n);
+for (const el of document.querySelectorAll("[data-i18n-html]")) el.innerHTML = t(el.dataset.i18nHtml);
 
 // ---------- модель ----------
 
 for (const [id, m] of Object.entries(MODELS)) {
-  const size = m.sizeMB.webgpu >= 1000 ? (m.sizeMB.webgpu / 1000).toFixed(1) + " ГБ" : m.sizeMB.webgpu + " МБ";
-  $("model").append(new Option(`${m.title}${id === "gigaam-v4" ? " ★" : ""} · ${size}`, id));
+  $("model").append(new Option(`${tr(m.title)}${id === "gigaam-v4" ? " ★" : ""} · ${size(m.sizeMB.webgpu)}`, id));
 }
 
 const LANGS = [
-  ["auto", "Автоматически"], ["ru", "Русский"], ["en", "English"], ["uk", "Українська"], ["be", "Беларуская"],
+  ["auto", t("langAuto")], ["ru", "Русский"], ["en", "English"], ["uk", "Українська"], ["be", "Беларуская"],
   ["kk", "Қазақша"], ["uz", "Oʻzbek"], ["ka", "ქართული"], ["hy", "Հայերեն"], ["az", "Azərbaycan"],
   ["tr", "Türkçe"], ["de", "Deutsch"], ["fr", "Français"], ["es", "Español"], ["it", "Italiano"],
   ["pt", "Português"], ["pl", "Polski"], ["nl", "Nederlands"], ["he", "עברית"], ["ar", "العربية"],
@@ -21,36 +27,39 @@ const LANGS = [
 ];
 for (const [code, name] of LANGS) $("language").append(new Option(name, code));
 $("credits").innerHTML =
-  "Модели: " +
-  Object.values(MODELS)
-    .map((m) => `<a href="${m.homepage}" target="_blank" rel="noreferrer">${m.title.split(" — ")[0]}</a> (${m.license})`)
-    .join(", ") +
-  ". Движок: onnxruntime-web (MIT).";
+  t("credits", {
+    list: Object.values(MODELS)
+      .map((m) => `<a href="${m.homepage}" target="_blank" rel="noreferrer">${shortName(m)}</a> (${m.license})`)
+      .join(", "),
+  }) +
+  ` · <a href="https://github.com/chromebookman/govori#support" target="_blank" rel="noreferrer">${t("support")}</a>`;
 
 async function refresh() {
   const s = await getSettings();
   const m = MODELS[s.model];
-  $("modelInfo").textContent = `${m.langs}. ${m.note}`;
+  $("modelInfo").textContent = `${tr(m.langs)}. ${tr(m.note)}`;
   $("langRow").hidden = m.type !== "whisper";
 
   const st = await toOffscreen({ type: "status" }).catch((e) => ({ error: String(e) }));
   if (st.error) return setEng("bad", st.error);
 
   if (st.downloaded) {
-    $("dlText").textContent = `Скачана · все модели занимают ${mb(st.usage)}`;
-    $("dlBtn").textContent = "Удалить эту модель";
+    $("dlText").textContent = t("dlDone", { size: mb(st.usage) });
+    $("dlBtn").textContent = t("delBtn");
+    $("dlBtn").dataset.mode = "delete";
   } else {
-    $("dlText").textContent = `Не скачана · ~${m.sizeMB.webgpu} МБ, один раз`;
-    $("dlBtn").textContent = "Скачать";
+    $("dlText").textContent = t("dlNeeded", { size: size(m.sizeMB.webgpu) });
+    $("dlBtn").textContent = t("dlBtn");
+    $("dlBtn").dataset.mode = "download";
   }
   $("dlBtn").disabled = false;
 
   const ss = st.status;
-  if (ss.state === "ready" && ss.model === s.model) setEng("ok", `${m.title.split(" — ")[0]} готова к работе`);
-  else if (ss.state === "loading") setEng("busy", "загружаю модель…");
+  if (ss.state === "ready" && ss.model === s.model) setEng("ok", t("statusReady", { model: shortName(m) }));
+  else if (ss.state === "loading") setEng("busy", t("statusLoading"));
   else if (ss.state === "error") setEng("bad", ss.error);
-  else if (st.downloaded) setEng("ok", "скачана, загрузится при первой диктовке");
-  else setEng("bad", "модель не скачана — нажмите «Скачать» ниже");
+  else if (st.downloaded) setEng("ok", t("statusDownloaded"));
+  else setEng("bad", t("statusNotDownloaded"));
 }
 
 function setEng(cls, text) {
@@ -59,17 +68,17 @@ function setEng(cls, text) {
 }
 
 $("dlBtn").onclick = async () => {
-  if ($("dlBtn").textContent.startsWith("Удалить")) {
-    if (!confirm("Удалить эту модель с диска? Чтобы снова ей пользоваться, её придётся скачать заново.")) return;
+  if ($("dlBtn").dataset.mode === "delete") {
+    if (!confirm(t("delConfirm"))) return;
     await toOffscreen({ type: "deleteModel" });
     return refresh();
   }
   $("dlBtn").disabled = true;
   $("dlBar").hidden = false;
-  setEng("busy", "скачиваю…");
+  setEng("busy", t("downloading"));
   const r = await toOffscreen({ type: "prepare" });
   $("dlBar").hidden = true;
-  if (!r.ok) setEng("bad", r.error || "ошибка");
+  if (!r.ok) setEng("bad", r.error || "error");
   refresh();
 };
 
@@ -79,9 +88,9 @@ chrome.runtime.onMessage.addListener((msg) => {
     if (msg.stage === "download") {
       $("dlBar").hidden = false;
       $("dlBar").value = msg.total ? msg.got / msg.total : 0;
-      $("dlText").textContent = `Скачиваю: ${mb(msg.got)}${msg.total ? " из " + mb(msg.total) : ""}`;
+      $("dlText").textContent = t("dlProgress", { got: mb(msg.got), ofTotal: msg.total ? t("dlOf", { total: mb(msg.total) }) : "" });
     } else {
-      setEng("busy", "загружаю модель…");
+      setEng("busy", t("statusLoading"));
     }
   }
   if (msg.type === "status") refresh();
@@ -97,10 +106,10 @@ async function checkMic() {
   const ok = state === "granted";
   $("micDot").className = "dot " + (ok ? "ok" : state === "denied" ? "bad" : "");
   $("micText").textContent = ok
-    ? "разрешён"
+    ? t("micOk")
     : state === "denied"
-      ? "запрещён. Нажмите на значок микрофона в адресной строке этой страницы и разрешите."
-      : "ещё не разрешён — нажмите кнопку справа";
+      ? t("micDenied")
+      : t("micPrompt");
   $("micGrant").hidden = ok;
 }
 
@@ -132,20 +141,20 @@ $("rec").onclick = async () => {
     }
     on = true;
     btn.classList.add("on");
-    btn.textContent = "■ Стоп";
+    btn.textContent = t("recStop");
     $("out").textContent = "";
-    $("meta").textContent = "говорите…";
+    $("meta").textContent = t("speakNow");
     return;
   }
   on = false;
   btn.classList.remove("on");
-  btn.textContent = "⏳ распознаю…";
+  btn.textContent = t("recBusy");
   btn.disabled = true;
   const r = await toOffscreen({ type: "stop" });
   btn.disabled = false;
-  btn.textContent = "🎙 Записать";
+  btn.textContent = t("rec");
   if (!r.ok) return showError(r.error);
-  $("out").textContent = r.text || "(тишина)";
+  $("out").textContent = r.text || t("silence");
   $("meta").textContent = "";
   refresh();
 };
@@ -155,16 +164,16 @@ $("rec").onclick = async () => {
 let listening = false;
 let pendingSingle = null;
 
-function showTrigger(t) {
-  $("trigLabel").textContent = label(t);
-  $("keyName").textContent = label(t);
+function showTrigger(trig) {
+  $("trigLabel").textContent = label(trig);
+  $("keyName").textContent = label(trig);
 }
 
 $("trigSet").onclick = () => {
   listening = !listening;
   pendingSingle = null;
   $("trigSet").classList.toggle("listening", listening);
-  $("trigSet").textContent = listening ? "Нажмите сочетание…" : "Изменить";
+  $("trigSet").textContent = listening ? t("pressCombo") : t("change");
   if (listening) $("trigSet").focus();
 };
 
@@ -199,13 +208,13 @@ window.addEventListener(
   true
 );
 
-async function saveTrigger(t) {
+async function saveTrigger(trig) {
   listening = false;
   pendingSingle = null;
-  await chrome.storage.sync.set({ trigger: t });
+  await chrome.storage.sync.set({ trigger: trig });
   $("trigSet").classList.remove("listening");
-  $("trigSet").textContent = "Изменить";
-  showTrigger(t);
+  $("trigSet").textContent = t("change");
+  showTrigger(trig);
 }
 
 // ---------- прочие настройки ----------

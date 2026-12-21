@@ -1,6 +1,8 @@
 // Сочетание клавиш для диктовки: { code, ctrl, alt, shift }.
 // code — физическая клавиша (KeyV, AltRight, F12…), не зависит от раскладки.
 
+import { t } from "./i18n.js";
+
 export const DEFAULT_TRIGGER = { code: "KeyV", ctrl: false, alt: true, shift: false };
 
 const MODIFIERS = new Set(["AltLeft", "AltRight", "ControlLeft", "ControlRight", "ShiftLeft", "ShiftRight"]);
@@ -24,8 +26,8 @@ export function isPartOf(code, t) {
 }
 
 const NAMES = {
-  AltLeft: "Левый Alt", AltRight: "Правый Alt", ControlLeft: "Левый Ctrl", ControlRight: "Правый Ctrl",
-  ShiftLeft: "Левый Shift", ShiftRight: "Правый Shift", Space: "Пробел", Backquote: "`",
+  AltLeft: t("keyAltLeft"), AltRight: t("keyAltRight"), ControlLeft: t("keyControlLeft"), ControlRight: t("keyControlRight"),
+  ShiftLeft: t("keyShiftLeft"), ShiftRight: t("keyShiftRight"), Space: t("keySpace"), Backquote: "`",
   Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Semicolon: ";", Quote: "'",
   Comma: ",", Period: ".", Slash: "/", Backslash: "\\", Enter: "Enter", Tab: "Tab",
 };
@@ -50,18 +52,18 @@ export function label(t) {
 // Из события keydown на странице настроек. Возвращает {trigger} или {error}.
 export function fromKeyboardEvent(ev) {
   const code = ev.code;
-  if (!code) return { error: "Эту клавишу браузер не видит" };
+  if (!code) return { error: t("keyInvisible") };
   if (isModifierCode(code)) {
     // одиночный модификатор (правый Alt и т.п.) — разрешаем, если нажат один
     const others = [ev.ctrlKey && !code.startsWith("Control"), ev.altKey && !code.startsWith("Alt"), ev.shiftKey && !code.startsWith("Shift")];
     if (others.some(Boolean)) return { pending: true }; // ждём основную клавишу
     return { pending: true, single: { code, ctrl: false, alt: false, shift: false } };
   }
-  if (code === "Escape") return { error: "Esc занят: он отменяет запись" };
-  const t = { code, ctrl: ev.ctrlKey, alt: ev.altKey, shift: ev.shiftKey };
+  if (code === "Escape") return { error: t("keyEscTaken") };
+  const trig = { code, ctrl: ev.ctrlKey, alt: ev.altKey, shift: ev.shiftKey };
   const isF = /^F\d+$/.test(code);
-  if (!t.ctrl && !t.alt && !isF) {
-    return { error: "Добавьте Ctrl или Alt, иначе клавиша перестанет печатать" };
+  if (!trig.ctrl && !trig.alt && !isF) {
+    return { error: t("keyNeedMod") };
   }
-  return { trigger: t };
+  return { trigger: trig };
 }

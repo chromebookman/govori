@@ -3,6 +3,7 @@ import * as ort from "../vendor/ort/ort.webgpu.min.mjs";
 import { AsrEngine } from "./engine.js";
 import { MODELS } from "./models.js";
 import { loadFile } from "./store.js";
+import { t } from "../i18n.js";
 
 ort.env.wasm.wasmPaths = chrome.runtime.getURL("vendor/ort/");
 ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 4) : 1;
@@ -28,7 +29,7 @@ export async function resolveBackend(pref) {
   if (pref === "wasm") return "wasm";
   const g = await webgpuInfo();
   if (g.ok && g.f16) return "webgpu";
-  if (pref === "webgpu") throw new Error("WebGPU с поддержкой fp16 недоступен на этом устройстве");
+  if (pref === "webgpu") throw new Error(t("errNoWebgpu"));
   return "wasm";
 }
 
@@ -38,7 +39,7 @@ export function getEngine(modelId, backend, onProgress = () => {}) {
   const key = modelId + "/" + backend;
   if (!engines.has(key)) {
     const spec = MODELS[modelId];
-    if (!spec) throw new Error("Нет такой модели: " + modelId);
+    if (!spec) throw new Error(t("errUnknownModel", { id: modelId }));
     const p = AsrEngine.create(
       ort,
       spec,
