@@ -7,7 +7,8 @@
 
 import { DEFAULTS, getSettings } from "./common.js";
 
-const ime = chrome.input.ime;
+// chrome.input.ime есть только в ChromeOS; на других ОС работает только страница настроек.
+const ime = chrome.input?.ime;
 const TAP_MS = 350;
 
 const st = {
@@ -48,20 +49,33 @@ async function ensureOffscreen() {
 
 async function toOffscreen(msg) {
   await ensureOffscreen();
-  return chrome.runtime.sendMessage({ target: "offscreen", ...msg });
+  return sendRetry({ target: "offscreen", ...msg });
 }
+
+// Только что созданный документ может ещё не успеть подписаться на сообщения — повторяем.
+async function sendRetry(msg) {
+  for (let i = 0; ; i++) {
+    try {
+      return await chrome.runtime.sendMessage(msg);
+    } catch (e) {
+      if (i >= 30 || !/Receiving end does not exist/i.test(String(e?.message || e))) throw e;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+}
+
 
 // ---------- индикатор в поле ввода ----------
 
 function showComposition(text) {
   const contextID = st.recContext ?? st.contextID;
   if (contextID == null) return;
-  ime.setComposition({ contextID, text, cursor: text.length }).catch(() => {});
+  ime?.setComposition({ contextID, text, cursor: text.length }).catch(() => {});
 }
 
 function clearComposition(contextID = st.recContext ?? st.contextID) {
   if (contextID == null) return;
-  ime.clearComposition({ contextID }).catch(() => {});
+  ime?.clearComposition({ contextID }).catch(() => {});
 }
 
 function bars(level) {
@@ -166,40 +180,41 @@ const COMMON = new Set(
 
 // ---------- события метода ввода ----------
 
-ime.onActivate.addListener((engineID) => {
+if (ime) ime.onActivate.addListener((engineID) => {
   st.engineID = engineID;
   persist();
   updateMenu();
+  // offscreen-документ сам начнёт загружать модель в память
   ensureOffscreen().catch(() => {});
 });
 
-ime.onDeactivated.addListener(() => {
+ime?.onDeactivated.addListener(() => {
   if (st.recording) stopRecording(true);
   st.engineID = null;
   persist();
 });
 
-ime.onFocus.addListener((context) => {
+ime?.onFocus.addListener((context) => {
   st.contextID = context.contextID;
   st.before = "";
   persist();
 });
 
-ime.onBlur.addListener((contextID) => {
+ime?.onBlur.addListener((contextID) => {
   if (st.contextID === contextID) st.contextID = null;
   persist();
 });
 
-ime.onSurroundingTextChanged.addListener((_engineID, info) => {
+ime?.onSurroundingTextChanged.addListener((_engineID, info) => {
   if (st.recording || st.busy) return; // там сейчас наш индикатор
   st.before = info.text.slice(0, Math.min(info.focus, info.anchor));
 });
 
-ime.onReset.addListener(() => {
+ime?.onReset.addListener(() => {
   if (st.recording) stopRecording(true);
 });
 
-ime.onKeyEvent.addListener((engineID, e) => {
+ime?.onKeyEvent.addListener((engineID, e) => {
   st.engineID = engineID;
   const trigger = settings.triggerCode || "AltRight";
 
@@ -234,7 +249,7 @@ ime.onKeyEvent.addListener((engineID, e) => {
 
 // Меню метода ввода (в системном трее, значок раскладки).
 function updateMenu() {
-  if (!st.engineID) return;
+  if (!st.engineID || !ime) return;
   ime
     .setMenuItems({
       engineID: st.engineID,
@@ -246,7 +261,7 @@ function updateMenu() {
     .catch(() => {});
 }
 
-ime.onMenuItemActivated.addListener((_engineID, name) => {
+ime?.onMenuItemActivated.addListener((_engineID, name) => {
   if (name === "options") chrome.runtime.openOptionsPage();
   if (name === "toggle") st.recording ? stopRecording() : startRecording("toggle");
 });
@@ -259,9 +274,25 @@ chrome.runtime.onInstalled.addListener((d) => {
   if (d.reason === "install") chrome.runtime.openOptionsPage();
 });
 
-chrome.runtime.onMessage.addListener((msg) => {
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.target !== "bg") return;
   if (msg.type === "tick" && st.recording) {
     showComposition(`🎙 ${fmt(msg.seconds)} ${bars(msg.level)}`);
   }
+  if (msg.type === "getSettings") {
+    getSettings().then(sendResponse);
+    return true;
+  }
+  if (msg.type === "ensureOffscreen") {
+    ensureOffscreen().then(
+      () => sendResponse({ ok: true }),
+      (e) => sendResponse({ ok: false, error: String(e) })
+    );
+    return true;
+  }
+});
+
+// Если настройки движка поменялись — подготовить новую модель.
+chrome.storage.onChanged.addListener((ch) => {
+  if (ch.engine || ch.model || ch.backend) toOffscreen({ type: "prepare" }).catch(() => {});
 });

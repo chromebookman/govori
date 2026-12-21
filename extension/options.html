@@ -7,49 +7,58 @@
 <style>
   :root {
     color-scheme: light dark;
-    --bg: #f6f5f2; --card: #fff; --ink: #1d1d1b; --muted: #6b6a66; --line: #e4e2dc;
+    --bg: #f6f5f2; --card: #fff; --ink: #1d1d1b; --muted: #636260; --line: #e4e2dc;
     --accent: #c2410c; --on-accent: #fff; --ok: #15803d; --bad: #b91c1c;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #17171a; --card: #212126; --ink: #ecebe8; --muted: #9b9a96; --line: #34343a; --accent: #fb923c; --on-accent: #1d1d1b; --ok: #4ade80; --bad: #f87171; }
+    :root { --bg: #17171a; --card: #212126; --ink: #ecebe8; --muted: #a3a29e; --line: #34343a; --accent: #fb923c; --on-accent: #1d1d1b; --ok: #4ade80; --bad: #f87171; }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, "Roboto", sans-serif; }
-  main { max-width: 720px; margin: 0 auto; padding: 40px 20px 80px; }
+  main { max-width: 760px; margin: 0 auto; padding: 40px 20px 80px; }
   h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.01em; }
   .lead { color: var(--muted); margin: 0 0 28px; }
   section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin-bottom: 16px; }
-  h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 14px; font-weight: 600; }
-  .row { display: flex; align-items: center; gap: 12px; padding: 8px 0; flex-wrap: wrap; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 10px 0; flex-wrap: wrap; }
   .row + .row { border-top: 1px solid var(--line); }
-  .row .label { flex: 1 1 220px; }
-  .row .hint { display: block; color: var(--muted); font-size: 13px; }
+  .row .label { flex: 1 1 260px; }
+  .hint { display: block; color: var(--muted); font-size: 13px; }
   .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: none; }
   .dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); }
+  .dot.busy { background: var(--accent); animation: pulse 1s infinite alternate; }
+  @keyframes pulse { to { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { .dot.busy { animation: none; } }
   button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 10px; padding: 8px 14px; cursor: pointer; }
   button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
   button:disabled { opacity: .5; cursor: default; }
-  select, input[type=text] { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); min-width: 220px; }
+  select, input[type=text] { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); min-width: 240px; max-width: 100%; }
   #rec { min-width: 180px; }
   #rec.on { background: var(--bad); border-color: var(--bad); color: var(--on-accent); }
-  #out { white-space: pre-wrap; background: var(--bg); border-radius: 10px; padding: 12px 14px; min-height: 52px; margin-top: 10px; }
-  #meta { color: var(--muted); font-size: 13px; margin-top: 6px; min-height: 20px; }
+  #out { white-space: pre-wrap; background: var(--bg); border-radius: 10px; padding: 12px 14px; min-height: 52px; margin-top: 12px; }
+  .meta { color: var(--muted); font-size: 13px; margin-top: 6px; min-height: 20px; }
+  progress { width: 100%; height: 8px; accent-color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 6px; border-top: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.best { color: var(--ok); font-weight: 700; }
   ol { margin: 0; padding-left: 20px; } ol li { margin: 6px 0; }
   kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; background: var(--bg); }
   .err { color: var(--bad); }
+  details summary { cursor: pointer; color: var(--muted); }
 </style>
 </head>
 <body>
 <main>
   <h1>Диктовка</h1>
-  <p class="lead">Голос → текст в любом поле ChromeOS. Распознавание идёт на этом Chromebook, в Linux.</p>
+  <p class="lead">Голос → текст в любом поле ChromeOS. Модель работает прямо в браузере на вашем устройстве — звук никуда не отправляется.</p>
 
   <section>
     <h2>Состояние</h2>
     <div class="row">
-      <span class="dot" id="srvDot"></span>
-      <span class="label"><b>Сервер распознавания</b><span class="hint" id="srvText">проверяю…</span></span>
-      <button id="srvRetry">Проверить снова</button>
+      <span class="dot" id="engDot"></span>
+      <span class="label"><b>Модель распознавания</b><span class="hint" id="engText">проверяю…</span></span>
     </div>
     <div class="row">
       <span class="dot" id="micDot"></span>
@@ -63,10 +72,33 @@
   </section>
 
   <section>
+    <h2>Модель</h2>
+    <div class="row">
+      <span class="label"><b>Язык и модель</b><span class="hint" id="modelInfo"></span></span>
+      <select id="model"></select>
+    </div>
+    <div class="row">
+      <span class="label"><b>Где считать</b><span class="hint" id="backendInfo">WebGPU — на видеоядре, обычно быстрее. WASM — на процессоре, работает везде.</span></span>
+      <select id="backend">
+        <option value="auto">Авто (WebGPU, если есть)</option>
+        <option value="webgpu">WebGPU (видеоядро)</option>
+        <option value="wasm">WASM (процессор)</option>
+      </select>
+    </div>
+    <div class="row">
+      <span class="label"><b>Файлы модели</b><span class="hint" id="dlText">—</span>
+        <progress id="dlBar" max="1" value="0" hidden></progress></span>
+      <button class="primary" id="dlBtn">Скачать</button>
+    </div>
+  </section>
+
+  <section>
     <h2>Проверка</h2>
     <button class="primary" id="rec">🎙 Записать</button>
+    <button id="benchBtn" disabled title="Сначала сделайте запись">Сравнить скорость</button>
     <div id="out"></div>
-    <div id="meta"></div>
+    <div class="meta" id="meta"></div>
+    <div id="bench"></div>
   </section>
 
   <section>
@@ -83,32 +115,45 @@
       </select>
     </div>
     <div class="row">
-      <span class="label"><b>Чистка текста</b><span class="hint">Пунктуацию и цифры GigaAM ставит сама. «Правила» убирают «э-э», понимают «новая строка» / «новый абзац». «LLM» дополнительно убирает слова-паразиты и самоисправления (нужна локальная LLM, медленнее).</span></span>
+      <span class="label"><b>Чистка текста</b><span class="hint">Пунктуацию модель ставит сама. «Правила» убирают «э-э», «мм» и понимают «новая строка» / «новый абзац».</span></span>
       <select id="clean">
-        <option value="rules">Правила (быстро)</option>
-        <option value="llm">Правила + LLM</option>
+        <option value="rules">Правила</option>
         <option value="off">Без чистки</option>
+        <option value="llm">Правила + LLM (только Linux-сервер)</option>
       </select>
     </div>
     <div class="row">
       <span class="label"><b>Умные пробелы</b><span class="hint">Пробел перед вставкой и строчная буква, если продолжаете начатое предложение.</span></span>
       <input type="checkbox" id="smartSpacing" />
     </div>
-    <div class="row">
-      <span class="label"><b>Адрес сервера</b><span class="hint">Пусто — искать автоматически (localhost:8765, penguin.linux.test:8765).</span></span>
-      <input type="text" id="serverUrl" placeholder="авто" />
-    </div>
+    <details>
+      <summary>Для продвинутых: Linux-сервер вместо браузера</summary>
+      <div class="row">
+        <span class="label"><b>Движок</b><span class="hint">Сервер из папки <code>server/</code> в Linux (Crostini). Нужен только если хотите нативную скорость CPU или LLM-чистку.</span></span>
+        <select id="engine">
+          <option value="browser">В браузере</option>
+          <option value="server">Linux-сервер</option>
+        </select>
+      </div>
+      <div class="row">
+        <span class="label"><b>Адрес сервера</b><span class="hint">Пусто — искать автоматически (localhost:8765, penguin.linux.test:8765).</span></span>
+        <input type="text" id="serverUrl" placeholder="авто" />
+      </div>
+    </details>
   </section>
 
   <section>
     <h2>Как пользоваться</h2>
     <ol>
+      <li>Нажмите «Скачать» выше — модель скачается один раз и дальше работает без интернета.</li>
       <li>Настройки ChromeOS → Система → Клавиатура и ввод → Языки и методы ввода → <b>Добавить метод ввода</b> → «Диктовка (русская раскладка)».</li>
       <li>Переключение методов ввода: <kbd>Ctrl</kbd>+<kbd>Пробел</kbd> (или значок раскладки внизу справа).</li>
       <li>Встаньте в любое поле, зажмите <b id="keyName">правый Alt</b>, говорите, отпустите.</li>
       <li>Пока метод активен, обычная печать работает как раньше.</li>
     </ol>
   </section>
+
+  <p class="meta" id="credits"></p>
 </main>
 <script type="module" src="options.js"></script>
 </body>

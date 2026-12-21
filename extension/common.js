@@ -1,10 +1,13 @@
-// Общие настройки и поиск сервера (используется в offscreen и options).
+// Общие настройки и работа с необязательным Linux-сервером.
 
 export const DEFAULTS = {
-  serverUrl: "",            // пусто = найти автоматически
-  clean: "rules",           // rules | llm | off
-  triggerCode: "AltRight",  // клавиша: удержание = рация, короткое нажатие = старт/стоп
+  engine: "browser",        // browser — модель прямо в расширении; server — Linux-сервер (необязательно)
+  model: "gigaam-v4",       // см. engine/models.js
+  backend: "auto",          // auto | webgpu | wasm
+  clean: "rules",           // rules | off (llm — только с сервером)
+  triggerCode: "AltRight",  // удержание = рация, короткое нажатие = старт/стоп
   smartSpacing: true,       // пробел и регистр по контексту курсора
+  serverUrl: "",            // пусто = найти автоматически
 };
 
 export const SERVER_CANDIDATES = [
@@ -14,6 +17,8 @@ export const SERVER_CANDIDATES = [
 ];
 
 export async function getSettings() {
+  // В offscreen-документе chrome.storage недоступен — спрашиваем service worker.
+  if (!chrome.storage) return sendRetry({ target: "bg", type: "getSettings" });
   const s = await chrome.storage.sync.get(DEFAULTS);
   return { ...DEFAULTS, ...s };
 }
@@ -49,9 +54,9 @@ export async function findServer(force = false) {
   return null;
 }
 
-export async function transcribe(samples, clean) {
-  let srv = await findServer();
-  if (!srv) throw new Error("Сервер распознавания не отвечает. Запущен ли Linux и сервис dictation?");
+export async function transcribeServer(samples, clean) {
+  const srv = await findServer();
+  if (!srv) throw new Error("Linux-сервер не отвечает. Включите режим «в браузере» или запустите сервер.");
   const r = await fetch(`${srv.url}/transcribe?clean=${encodeURIComponent(clean)}`, {
     method: "POST",
     headers: { "Content-Type": "audio/pcm-f32" },
@@ -60,3 +65,22 @@ export async function transcribe(samples, clean) {
   if (!r.ok) throw new Error(`Сервер ответил ${r.status}: ${await r.text()}`);
   return r.json();
 }
+
+// Сообщение в offscreen-документ (его создаёт service worker).
+export async function toOffscreen(msg) {
+  await chrome.runtime.sendMessage({ target: "bg", type: "ensureOffscreen" });
+  return sendRetry({ target: "offscreen", ...msg });
+}
+
+// Только что созданный документ может ещё не успеть подписаться на сообщения — повторяем.
+async function sendRetry(msg) {
+  for (let i = 0; ; i++) {
+    try {
+      return await chrome.runtime.sendMessage(msg);
+    } catch (e) {
+      if (i >= 30 || !/Receiving end does not exist/i.test(String(e?.message || e))) throw e;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+}
+

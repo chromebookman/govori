@@ -3,3 +3,4 @@ models/
 samples/
 vendor/
 __pycache__/
+node_modules/

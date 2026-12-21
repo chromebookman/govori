@@ -1,22 +1,96 @@
-import { DEFAULTS, getSettings, findServer, transcribe } from "./common.js";
-import { Recorder } from "./recorder.js";
+import { DEFAULTS, getSettings, findServer, toOffscreen } from "./common.js";
+import { MODELS } from "./engine/models.js";
 
 const $ = (id) => document.getElementById(id);
+const mb = (b) => (b / 1e6).toFixed(0) + " МБ";
 
-async function checkServer() {
-  $("srvDot").className = "dot";
-  $("srvText").textContent = "проверяю…";
-  const srv = await findServer(true);
-  if (srv) {
-    const { info, url } = srv;
-    $("srvDot").className = "dot ok";
-    $("srvText").textContent = `${url} · ${info.model} (${info.quant}) · LLM: ${info.llm ? "есть" : "не запущена"}`;
-  } else {
-    $("srvDot").className = "dot bad";
-    $("srvText").textContent =
-      "не отвечает. Откройте приложение «Терминал» (чтобы запустился Linux) и подождите ~20 секунд, пока загрузится модель.";
+// ---------- модель ----------
+
+for (const [id, m] of Object.entries(MODELS)) $("model").append(new Option(m.title, id));
+$("credits").innerHTML =
+  "Модели: " +
+  Object.values(MODELS)
+    .map((m) => `<a href="${m.homepage}" target="_blank" rel="noreferrer">${m.title.split(" — ")[0]}</a> (${m.license})`)
+    .join(", ") +
+  ". Движок: onnxruntime-web (MIT).";
+
+let st = null;
+async function refresh() {
+  const s = await getSettings();
+  const m = MODELS[s.model];
+  $("modelInfo").textContent = `${m.langs}. ${m.note}`;
+
+  if (s.engine === "server") {
+    const srv = await findServer(true);
+    setEng(srv ? "ok" : "bad", srv ? `Linux-сервер ${srv.url} · ${srv.info.model}` : "Linux-сервер не отвечает");
+    $("dlBtn").hidden = true;
+    return;
   }
+  $("dlBtn").hidden = false;
+  st = await toOffscreen({ type: "status" }).catch((e) => ({ error: String(e) }));
+  if (st.error) return setEng("bad", st.error);
+
+  const be = st.backend;
+  const gpu = st.gpu.ok ? `${st.gpu.name}${st.gpu.f16 ? "" : " (нет fp16 — будет WASM)"}` : "недоступен";
+  $("backendInfo").textContent = `WebGPU: ${gpu}. Сейчас выбран: ${be === "webgpu" ? "WebGPU" : "WASM"}${
+    be === "wasm" && !st.isolated ? " (1 поток!)" : ""
+  }.`;
+
+  const d = st.models[s.model];
+  const size = m.sizeMB[be === "webgpu" ? "webgpu" : "wasm"];
+  if (!d.complete) {
+    $("dlText").textContent = `Не скачана · ~${size} МБ (один раз). Всего занято: ${mb(st.usage)}`;
+    $("dlBtn").textContent = "Скачать";
+    $("dlBtn").disabled = false;
+  } else {
+    $("dlText").textContent = `Скачана · занято на диске ${mb(st.usage)}`;
+    $("dlBtn").textContent = "Удалить все модели";
+    $("dlBtn").disabled = false;
+  }
+
+  const ss = st.status;
+  if (ss.state === "ready" && ss.model === s.model) setEng("ok", `${m.title} · ${ss.backend === "webgpu" ? "WebGPU" : "WASM"} · загружена за ${(ss.loadMs / 1000).toFixed(1)} с`);
+  else if (ss.state === "loading") setEng("busy", "загружаю…");
+  else if (ss.state === "error") setEng("bad", ss.error);
+  else setEng(d.complete ? "" : "bad", d.complete ? "скачана, загрузится при первой диктовке" : "модель не скачана — нажмите «Скачать» ниже");
 }
+
+function setEng(cls, text) {
+  $("engDot").className = "dot " + cls;
+  $("engText").textContent = text;
+}
+
+$("dlBtn").onclick = async () => {
+  if ($("dlBtn").textContent.startsWith("Удалить")) {
+    if (!confirm("Удалить скачанные модели? Их придётся скачать заново.")) return;
+    await toOffscreen({ type: "deleteModels" });
+    return refresh();
+  }
+  $("dlBtn").disabled = true;
+  $("dlBar").hidden = false;
+  setEng("busy", "скачиваю и загружаю…");
+  const r = await toOffscreen({ type: "prepare" });
+  $("dlBar").hidden = true;
+  if (!r.ok) setEng("bad", r.error || "ошибка");
+  refresh();
+};
+
+chrome.runtime.onMessage.addListener((msg) => {
+  if (msg?.target !== "ui") return;
+  if (msg.type === "progress") {
+    if (msg.stage === "download") {
+      $("dlBar").hidden = false;
+      $("dlBar").value = msg.total ? msg.got / msg.total : 0;
+      $("dlText").textContent = `Скачиваю ${msg.file}: ${mb(msg.got)}${msg.total ? " из " + mb(msg.total) : ""}`;
+    } else {
+      setEng("busy", `загружаю: ${msg.stage}…`);
+    }
+  }
+  if (msg.type === "status") refresh();
+  if (msg.type === "bench") $("bench").textContent = msg.note;
+});
+
+// ---------- микрофон ----------
 
 async function checkMic() {
   let state = "prompt";
@@ -28,7 +102,7 @@ async function checkMic() {
   $("micText").textContent = ok
     ? "разрешён"
     : state === "denied"
-      ? "запрещён. Нажмите на значок замка/микрофона в адресной строке этой страницы и разрешите."
+      ? "запрещён. Нажмите на значок микрофона в адресной строке этой страницы и разрешите."
       : "ещё не разрешён — нажмите кнопку справа";
   $("micGrant").hidden = ok;
 }
@@ -42,18 +116,17 @@ $("micGrant").onclick = async () => {
   }
   checkMic();
 };
-$("srvRetry").onclick = checkServer;
 
-// --- проверка записи ---
-const rec = new Recorder();
+// ---------- пробная запись (через тот же offscreen-документ, что и диктовка) ----------
+
 let on = false;
 $("rec").onclick = async () => {
   const btn = $("rec");
   if (!on) {
-    try {
-      await rec.start();
-    } catch (e) {
-      $("meta").innerHTML = `<span class="err">Микрофон: ${e.message}</span>`;
+    const r = await toOffscreen({ type: "start" });
+    if (!r.ok) {
+      $("meta").innerHTML = "";
+      $("meta").append(Object.assign(document.createElement("span"), { className: "err", textContent: r.error }));
       checkMic();
       return;
     }
@@ -68,24 +141,56 @@ $("rec").onclick = async () => {
   btn.classList.remove("on");
   btn.textContent = "⏳ распознаю…";
   btn.disabled = true;
-  const audio = await rec.stop();
-  const { clean } = await getSettings();
   const t0 = performance.now();
-  try {
-    const r = await transcribe(audio, clean);
-    const total = performance.now() - t0;
-    $("out").textContent = r.text || "(тишина)";
-    $("meta").textContent =
-      `${r.duration} с речи · распознавание ${r.asr_ms} мс · чистка (${r.clean}) ${r.clean_ms} мс · всего с сетью ${Math.round(total)} мс`;
-    if (r.raw && r.raw !== r.text) $("meta").title = "До чистки: " + r.raw;
-  } catch (e) {
-    $("meta").innerHTML = `<span class="err">${e.message}</span>`;
-  }
+  const r = await toOffscreen({ type: "stop" });
+  const total = Math.round(performance.now() - t0);
   btn.disabled = false;
   btn.textContent = "🎙 Записать";
+  if (!r.ok) {
+    $("meta").innerHTML = "";
+    $("meta").append(Object.assign(document.createElement("span"), { className: "err", textContent: r.error }));
+    return;
+  }
+  $("out").textContent = r.text || "(тишина)";
+  const where = r.engine === "server" ? "Linux-сервер" : r.backend === "webgpu" ? "WebGPU" : "WASM";
+  $("meta").textContent = `${r.duration} с речи → распознано за ${r.asr_ms} мс (${where}) · всего ${total} мс`;
+  $("benchBtn").disabled = false;
+  refresh();
 };
 
-// --- настройки ---
+$("benchBtn").onclick = async () => {
+  $("benchBtn").disabled = true;
+  $("bench").textContent = "сравниваю… (каждый вариант прогоняется 3 раза, берётся лучший)";
+  const r = await toOffscreen({ type: "bench" });
+  $("benchBtn").disabled = false;
+  if (!r.ok) return ($("bench").textContent = r.error);
+  const ok = r.rows.filter((x) => x.ms != null);
+  const best = Math.min(...ok.map((x) => x.ms));
+  const tbl = document.createElement("table");
+  tbl.innerHTML = "<tr><th>Где</th><th>Время</th><th>Быстрее речи</th><th>Загрузка модели</th></tr>";
+  for (const x of r.rows) {
+    const tr = tbl.insertRow();
+    tr.insertCell().textContent = x.name;
+    if (x.error) {
+      const td = tr.insertCell();
+      td.colSpan = 3;
+      td.className = "err";
+      td.textContent = x.error;
+      continue;
+    }
+    const t = tr.insertCell();
+    t.className = "num" + (x.ms === best ? " best" : "");
+    t.textContent = `${Math.round(x.ms)} мс`;
+    tr.insertCell().textContent = `×${(r.seconds / (x.ms / 1000)).toFixed(0)}`;
+    tr.insertCell().textContent = x.loadMs ? `${(x.loadMs / 1000).toFixed(1)} с` : "—";
+  }
+  $("bench").innerHTML = `<div class="meta">Запись ${r.seconds.toFixed(1)} с</div>`;
+  $("bench").append(tbl);
+  refresh();
+};
+
+// ---------- настройки ----------
+
 const KEYS = Object.keys(DEFAULTS);
 async function loadSettings() {
   const s = await getSettings();
@@ -106,7 +211,7 @@ async function save() {
   }
   await chrome.storage.sync.set(s);
   updateKeyName();
-  if (this?.id === "serverUrl") checkServer();
+  refresh();
 }
 function updateKeyName() {
   const sel = $("triggerCode");
@@ -121,7 +226,6 @@ async function showLastError() {
   }
 }
 
-loadSettings();
-checkServer();
+loadSettings().then(refresh);
 checkMic();
 showLastError();
