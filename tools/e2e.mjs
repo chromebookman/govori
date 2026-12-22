@@ -7,12 +7,16 @@ import path from "node:path";
 const [wav, shots] = process.argv.slice(2);
 const lang = process.env.UILANG || "en-US";
 const browser = await puppeteer.launch({
-  executablePath: "/usr/bin/chromium", headless: "new", pipe: true, protocolTimeout: 110000, userDataDir: process.env.PROFILE,
+  executablePath: "/usr/bin/chromium", headless: "new", pipe: true, protocolTimeout: 40000, userDataDir: process.env.PROFILE,
   enableExtensions: [path.resolve(import.meta.dirname, "../extension")],
   args: ["--no-sandbox", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
     `--use-file-for-fake-audio-capture=${path.resolve(wav)}`, `--lang=${lang}`],
 });
 let bad = 0;
+const t0 = Date.now();
+const giveUp = async (why) => { console.log("✗ прервано:", why?.message || why); setTimeout(() => process.exit(1), 3000); await browser.close(); };
+process.on("uncaughtException", giveUp);
+process.on("unhandledRejection", giveUp);
 const check = (c, m) => { if (!c) bad++; console.log(c ? "✓" : "✗", m); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sw = await browser.waitForTarget((t) => t.type() === "service_worker" && t.url().startsWith("chrome-extension://"));
@@ -46,7 +50,7 @@ const download = async (id) => {
   await page.waitForFunction((id) => {
     const m = document.querySelector(`.model[data-model="${id}"]`);
     return m.querySelector(".acts button") && !m.querySelector(".dl");
-  }, { timeout: 100000, polling: 300 }, id);
+  }, { timeout: 90000, polling: 300 }, id);
 };
 
 await shot("home-first");
@@ -134,6 +138,10 @@ await page.select("#bubble", "cursor");
 await sleep(200);
 const saved = await page.evaluate(() => chrome.storage.sync.get(null));
 check(saved.keyMode === "hold" && saved.bubble === "cursor", "настройки сохранены");
+await page.click("#diag");
+await sleep(300);
+const diag = await send({ target: "bg", type: "diag" });
+check(diag.startsWith("Govori 1.") && !diag.includes(said), "диагностика собирается, текста диктовок в ней нет");
 await shot("settings");
 await tab("home");
 await shot("home-ready");
@@ -144,6 +152,6 @@ await tab("history");
 await shot("narrow-history");
 check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "узкий экран не разъезжается");
 await page.evaluate(() => chrome.storage.sync.clear());
-console.log(bad ? `ОШИБОК: ${bad}` : "всё хорошо");
+console.log(bad ? `ОШИБОК: ${bad}` : "всё хорошо", `(${Math.round((Date.now() - t0) / 1000)} с)`);
 await browser.close();
 process.exit(bad ? 1 : 0);

@@ -176,6 +176,16 @@ async function takeAudio() {
 }
 
 async function finish() {
+  // Пока идёт распознавание, не даём service worker уснуть: ему ещё вставлять текст.
+  const awake = setInterval(() => toBg({ type: "awake" }), 5000);
+  try {
+    return await finishNow();
+  } finally {
+    clearInterval(awake);
+  }
+}
+
+async function finishNow() {
   const audio = await withMic(() => (source ? takeAudio() : null));
   if (!audio || audio.length < 4800) return { ok: true, text: "" }; // меньше 0,3 с — случайное нажатие
   const s = await getSettings();

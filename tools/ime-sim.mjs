@@ -73,6 +73,10 @@ check(sent.includes("cancel") && !sent.includes("stop") && !wins.size && !commit
 reset(); down(); await sleep(50); up(); await sleep(100); await chrome.windows.remove([...wins.keys()][0]); await sleep(100);
 check(sent.includes("cancel"), "закрытие окошка крестиком — отмена");
 
+reset(); down(); await sleep(500); L.onBlur(10); L.msg({ target: "bg", type: "keyup", code: "KeyV" }); await sleep(100);
+L.onFocus({ contextID: 10, type: "text" }); await sleep(400);
+check(commits.length === 1, "окошко перехватило фокус: отпускание клавиши всё равно вставляет");
+
 console.log("— поля нет");
 reset(); down(); await sleep(50); up(); await sleep(100); L.onBlur(10); L.msg({ target: "bg", type: "finish" }); await sleep(3000);
 check(!commits.length && lastCopy === "Привет, мир." && wins.size === 1, "текст в буфере обмена, окошко сообщает об этом");

@@ -74,6 +74,7 @@ progress::-webkit-progress-value { background: var(--accent); }
 #modelsUsage { margin-top: 20px; } #credits, #support { margin-top: 12px; max-width: 72ch; }
 
 /* настройки */
+#diag { margin: 8px 0 0 -10px; font-size: 13.5px; }
 .field { display: flex; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .field > div { flex: 1; min-width: 0; }
 .field :is(label, b) { font-weight: 500; }

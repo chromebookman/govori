@@ -439,6 +439,12 @@ $("support").innerHTML = `<a href="https://github.com/chromebookman/govori" targ
 
 // ---------- настройки ----------
 
+$("diag").onclick = async () => {
+  await navigator.clipboard.writeText(await chrome.runtime.sendMessage({ target: "bg", type: "diag" }));
+  $("diag").textContent = t("copied");
+  setTimeout(() => ($("diag").textContent = t("diag")), 1500);
+};
+
 let listening = false, pendingSingle = null;
 
 function showTrigger(error) {

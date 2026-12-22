@@ -30,6 +30,13 @@ const st = {
   lostFocus: false,    // фокус уходил, пока клавиша была зажата (отпускание могли не увидеть)
 };
 
+// Журнал событий для «Скопировать диагностику»: только служебные отметки, без текста диктовок.
+const diag = [];
+function note(...a) {
+  diag.push(`${new Date().toISOString().slice(11, 23)} ${a.join(" ")}`);
+  if (diag.length > 120) diag.shift();
+}
+
 let settings = { ...DEFAULTS };
 const loadSettings = () => getSettings().then((s) => (settings = s));
 
@@ -138,6 +145,7 @@ async function openWindow() {
     } catch {}
     const w = await chrome.windows.create({ ...opts, ...pos }).catch(() => chrome.windows.create(opts)).catch(() => null);
     bubble.id = w?.id ?? null;
+    note("окошко открыто", bubble.id, "фокус:", w?.focused, `${w?.width}x${w?.height}`);
     persist();
   })();
   await bubble.creating;
@@ -149,6 +157,7 @@ async function releaseFocus() {
   await bubble.creating;
   if (bubble.id == null) return;
   const w = await chrome.windows.get(bubble.id).catch(() => null);
+  note("фокус у окошка при остановке:", !!w?.focused);
   if (w?.focused) await hide();
 }
 
@@ -214,6 +223,7 @@ async function startRecording(mode) {
   st.paused = false;
   st.mode = mode;
   st.lostFocus = false;
+  note("запись:", mode, "поле:", st.contextID, "режим:", settings.keyMode, settings.bubble);
   st.started = (async () => {
     await ready;
     persist();
@@ -235,6 +245,7 @@ async function startRecording(mode) {
 
 async function stopRecording(cancel = false) {
   if (!st.recording) return;
+  note(cancel ? "отмена" : "стоп", "поле:", st.contextID);
   st.recording = false;
   st.busy = true;
   persist();
@@ -248,7 +259,11 @@ async function stopRecording(cancel = false) {
     }
     await releaseFocus();
     if (bubble.id != null || bubble.cursorOn) await show({ phase: "recognizing" });
+    // окошко пришлось закрыть, а распознавание долгое — покажем его снова, уже без фокуса
+    const slow = setTimeout(() => bubble.view || show({ phase: "recognizing" }), 1200);
     const r = await toOffscreen({ type: "stop" }).catch((e) => ({ ok: false, error: String(e) }));
+    clearTimeout(slow);
+    note("распознано:", r?.ok, "символов:", r?.text?.length ?? 0, r?.error || "");
     if (!r?.ok) await fail(r?.error || t("asrFailed"));
     else if (r.text) await insert(r.text);
     else await hide();
@@ -285,10 +300,12 @@ async function insert(raw) {
     const contextID = st.contextID;
     if (contextID != null) {
       const ok = await ime.commitText({ contextID, text: adapt(raw, st.before) }).then((r) => r !== false, () => false);
+      note("вставка в поле", contextID, ok);
       if (ok) return hide();
     }
   }
   const r = await toOffscreen({ type: "copy", text: raw }).catch(() => null);
+  note("в буфер обмена:", r?.ok, "поле:", st.contextID, st.contextType);
   if (r?.ok) await show({ phase: "copied", text: t("copiedPaste") }, 4000);
   else await fail(t("errInsert"));
 }
@@ -336,6 +353,7 @@ ime?.onDeactivated.addListener(() => {
 
 ime?.onFocus.addListener((context) => {
   st.contextID = context.contextID;
+  note("фокус", context.contextID, context.type);
   st.contextType = context.type || "";
   st.focusedAt = Date.now();
   st.before = "";
@@ -346,6 +364,7 @@ ime?.onFocus.addListener((context) => {
 ime?.onBlur.addListener((contextID) => {
   if (st.contextID === contextID) st.contextID = null;
   st.blurredAt = Date.now();
+  note("потеря фокуса", contextID);
   if (st.triggerDown) st.lostFocus = true;
   persist();
 });
@@ -383,19 +402,23 @@ ime?.onKeyEvent.addListener((engineID, e) => {
     return false; // все остальные клавиши — как обычно
   }
 
-  if (e.type === "keyup" && st.triggerDown && isPartOf(e.code, trig)) {
-    // отпустили любую клавишу сочетания (например, сначала Alt, потом V)
-    st.triggerDown = false;
-    if (st.recording && st.mode === "hold") {
-      if (Date.now() - st.pressAt >= TAP_MS) stopRecording();
-      else if (settings.keyMode === "hold") stopRecording(true); // случайное касание
-      else st.mode = "toggle";
-    }
+  if (e.type === "keyup") {
+    release(e.code, trig);
     return e.code === trig.code; // отпускание модификатора пропускаем в систему
   }
-  if (e.type === "keyup" && e.code === trig.code) return true;
   return false;
 });
+
+// Отпустили любую клавишу сочетания (например, сначала Alt, потом V).
+function release(code, trig = settings.trigger?.code ? settings.trigger : DEFAULT_TRIGGER) {
+  if (!st.triggerDown || !isPartOf(code, trig)) return;
+  st.triggerDown = false;
+  note("клавиша отпущена через", Date.now() - st.pressAt, "мс");
+  if (!st.recording || st.mode !== "hold") return;
+  if (Date.now() - st.pressAt >= TAP_MS) stopRecording();
+  else if (settings.keyMode === "hold") stopRecording(true); // случайное касание
+  else st.mode = "toggle";
+}
 
 // Меню метода ввода (у часов, значок раскладки).
 function updateMenu() {
@@ -438,6 +461,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         if (st.contextID != null) drawCursor({ phase: "recording" }, msg);
         else if (Date.now() - st.blurredAt > 1500) show({ phase: "recording" }); // поле закрыли — нужны кнопки
       }
+      return;
+    case "keyup": release(msg.code); return;
+    case "diag":
+      sendResponse([`Govori ${chrome.runtime.getManifest().version}`, navigator.userAgent, ...diag].join("\n"));
       return;
     case "finish": stopRecording(); return;
     case "cancel": stopRecording(true); return;

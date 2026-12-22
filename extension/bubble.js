@@ -72,4 +72,6 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape") send("cancel");
   if (e.key === "Enter" && e.target.tagName !== "BUTTON") send("finish");
 });
+// Если окошко перехватило фокус, отпускание клавиш увидит оно, а не метод ввода.
+addEventListener("keyup", (e) => chrome.runtime.sendMessage({ target: "bg", type: "keyup", code: e.code }).catch(() => {}));
 addEventListener("resize", draw);
