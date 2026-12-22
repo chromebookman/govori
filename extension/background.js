@@ -475,7 +475,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       return;
     case "diag":
       sendResponse([`Govori ${chrome.runtime.getManifest().version}`, navigator.userAgent,
-        `языки: ${navigator.language} [${navigator.languages}], выбран: ${settings.uiLang}, показ: ${settings.bubble}`, ...diag].join("\n"));
+        `языки: ${chrome.i18n.getUILanguage()} ${navigator.language} [${navigator.languages}], выбран: ${settings.uiLang}, показ: ${settings.bubble}`, ...diag].join("\n"));
       return;
     case "finish": stopRecording(); return;
     case "cancel": stopRecording(true); return;

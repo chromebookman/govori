@@ -1,8 +1,8 @@
-// Переводы интерфейса. Язык выбирают в настройках; «auto» — русский, если он есть среди языков Chrome.
+// Переводы интерфейса. Язык выбирают в настройках; «auto» — русский, если это язык системы или он есть среди языков Chrome.
 // setLang вызывает getSettings (common.js), поэтому до чтения настроек действует auto.
 
 const nav = globalThis.navigator;
-const AUTO = [nav?.language, ...(nav?.languages || [])].some((l) => /^ru\b/i.test(l || "")) ? "ru" : "en";
+const AUTO = [globalThis.chrome?.i18n?.getUILanguage?.(), nav?.language, ...(nav?.languages || [])].some((l) => /^ru\b/i.test(l || "")) ? "ru" : "en";
 export let LANG = AUTO;
 export const setLang = (l) => (LANG = l === "ru" || l === "en" ? l : AUTO);
 
