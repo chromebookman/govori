@@ -1,7 +1,10 @@
-// Переводы интерфейса. Язык — по языку Chrome: русский для ru, английский для всех остальных.
-// navigator.language есть везде: в service worker, offscreen-документе и на странице настроек.
+// Переводы интерфейса. Язык выбирают в настройках; «auto» — русский, если он есть среди языков Chrome.
+// setLang вызывает getSettings (common.js), поэтому до чтения настроек действует auto.
 
-export const LANG = String(globalThis.navigator?.language || "en").toLowerCase().startsWith("ru") ? "ru" : "en";
+const nav = globalThis.navigator;
+const AUTO = [nav?.language, ...(nav?.languages || [])].some((l) => /^ru\b/i.test(l || "")) ? "ru" : "en";
+export let LANG = AUTO;
+export const setLang = (l) => (LANG = l === "ru" || l === "en" ? l : AUTO);
 
 const S = {
   en: {
@@ -45,13 +48,14 @@ const S = {
     delConfirm: "Delete {model} from this device? You'll need to download it again to use it.",
     speechLang: "Speech language", speechLangHint: "Whisper can detect it, but choosing one is more accurate.",
     grpKeys: "Recording", grpText: "Text",
+    uiLang: "Interface language · Язык интерфейса", uiLangAuto: "Same as Chrome",
     shortcut: "Shortcut", change: "Change", cancel: "Cancel",
     keyMode: "How the shortcut works",
     modeAuto: "Hold or tap", modeAutoHint: "Hold to talk, or tap to start and tap to finish.",
     modeHold: "Only while held", modeHoldHint: "Recording stops as soon as you let go.",
     modeToggle: "Press to start, press to finish", modeToggleHint: "You don't need to hold anything.",
     bubbleLabel: "While recording, show", bubbleWindow: "A window with your voice", bubbleCursor: "A hint next to the cursor",
-    bubbleHint: "If the window gets in the way, choose the hint.",
+    bubbleHint: "The hint stays above every app. The window opens in front and takes the focus until you finish.",
     mic: "Microphone", micDefault: "System default", micGrant: "Allow microphone",
     micBlocked: "Blocked. Click the icon to the left of the address bar and allow the microphone.",
     maxLen: "Longest recording", maxLenHint: "When time is up, the text is inserted by itself.", minutes: "{n} min",
@@ -142,13 +146,14 @@ const S = {
     delConfirm: "Удалить {model} с устройства? Чтобы снова ей пользоваться, её придётся скачать заново.",
     speechLang: "Язык речи", speechLangHint: "Whisper определит его сам, но с выбранным языком точнее.",
     grpKeys: "Запись", grpText: "Текст",
+    uiLang: "Язык интерфейса · Interface language", uiLangAuto: "Как в Chrome",
     shortcut: "Сочетание клавиш", change: "Изменить", cancel: "Отмена",
     keyMode: "Как работает сочетание",
     modeAuto: "Удерживать или нажать", modeAutoHint: "Удерживайте, пока говорите, или нажмите для начала и ещё раз для конца.",
     modeHold: "Только пока зажато", modeHoldHint: "Отпустили — запись сразу остановилась.",
     modeToggle: "Нажать — начать, нажать — закончить", modeToggleHint: "Держать ничего не нужно.",
     bubbleLabel: "Во время записи показывать", bubbleWindow: "Окошко с волной голоса", bubbleCursor: "Подсказку у курсора",
-    bubbleHint: "Если окошко мешает, выберите подсказку.",
+    bubbleHint: "Подсказка видна поверх всех приложений. Окошко открывается впереди и забирает фокус, пока вы не закончите.",
     mic: "Микрофон", micDefault: "Системный", micGrant: "Разрешить микрофон",
     micBlocked: "Запрещён. Нажмите на значок слева от адреса страницы и разрешите микрофон.",
     maxLen: "Предел одной записи", maxLenHint: "Когда время выйдет, текст вставится сам.", minutes: "{n} мин",

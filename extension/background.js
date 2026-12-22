@@ -38,7 +38,7 @@ function note(...a) {
 }
 
 let settings = { ...DEFAULTS };
-const loadSettings = () => getSettings().then((s) => (settings = s));
+const loadSettings = () => getSettings().then((s) => { settings = s; updateMenu(); });
 
 // Восстановление после перезапуска service worker.
 const ready = Promise.all([
@@ -98,23 +98,26 @@ async function sendRetry(msg) {
 
 // ---------- что видит пользователь во время записи ----------
 //
-// Два вида: «окошко» (bubble.html — живая волна и кнопки) и «подсказка у курсора»
-// (родное окно кандидатов ChromeOS). Подсказке нужно поле в фокусе; если его нет, показываем окошко.
+// Два вида: «подсказка у курсора» (родное окно кандидатов ChromeOS, система рисует его поверх всех
+// приложений) и «окошко» (bubble.html — живая волна и кнопки). Подсказке нужно поле в фокусе; если его
+// нет, показываем окошко. Держать обычное окно поверх других расширениям нельзя, а открытое без фокуса
+// прячется за развёрнутым приложением, поэтому на время записи окошко берёт фокус и отдаёт его при остановке.
 // Текст в само поле до готового результата не пишем: при потере фокуса система вставила бы его насовсем.
 
-const bubble = { id: null, creating: null, view: null, timer: null, useWindow: true, cursorOn: false };
+const bubble = { id: null, creating: null, view: null, timer: null, cursorOn: false };
 const BUBBLE = { width: 400, height: 190 };
 
 async function show(view, hideAfter = 0) {
   clearTimeout(bubble.timer);
   bubble.view = view;
   if (hideAfter) bubble.timer = setTimeout(hide, hideAfter);
-  if (settings.bubble === "cursor" && st.contextID != null && !bubble.id && !bubble.creating) {
+  const atCursor = settings.bubble === "cursor" || view.phase !== "recording"; // фокус ради сообщений не отбираем
+  if (atCursor && st.contextID != null && bubble.id == null && !bubble.creating) {
     drawCursor(view);
     return;
   }
   clearCursor();
-  await openWindow();
+  await openWindow(view.phase !== "recognizing");
   chrome.runtime.sendMessage({ target: "bubble", view }).catch(() => {});
 }
 
@@ -129,14 +132,14 @@ async function hide() {
   if (id != null) await chrome.windows.remove(id).catch(() => {});
 }
 
-async function openWindow() {
+async function openWindow(focused) {
   if (bubble.creating) return bubble.creating;
   if (bubble.id != null) {
     if (await chrome.windows.get(bubble.id).catch(() => null)) return;
     bubble.id = null;
   }
   bubble.creating = (async () => {
-    const opts = { url: "bubble.html", type: "popup", focused: false, ...BUBBLE };
+    const opts = { url: "bubble.html", type: "popup", focused, ...BUBBLE };
     let pos = {};
     try {
       // внизу по центру окна, с которым работает пользователь
@@ -152,7 +155,7 @@ async function openWindow() {
   bubble.creating = null;
 }
 
-// Если пользователь нажал кнопку в окошке, фокус у него: закрываем, чтобы он вернулся в поле ввода.
+// Если фокус у окошка, закрываем его, чтобы фокус вернулся в поле ввода.
 async function releaseFocus() {
   await bubble.creating;
   if (bubble.id == null) return;
@@ -259,7 +262,7 @@ async function stopRecording(cancel = false) {
     }
     await releaseFocus();
     if (bubble.id != null || bubble.cursorOn) await show({ phase: "recognizing" });
-    // окошко пришлось закрыть, а распознавание долгое — покажем его снова, уже без фокуса
+    // окошко пришлось закрыть, а распознавание долгое — покажем, что оно идёт
     const slow = setTimeout(() => bubble.view || show({ phase: "recognizing" }), 1200);
     const r = await toOffscreen({ type: "stop" }).catch((e) => ({ ok: false, error: String(e) }));
     clearTimeout(slow);
@@ -293,6 +296,7 @@ function focusReturns(ms) {
 
 async function insert(raw) {
   clearCursor();
+  await releaseFocus();
   if (st.engineID && (await focusReturns(2500)) && st.contextType !== "password") {
     // сразу после фокуса ChromeOS ещё не прислала текст вокруг курсора
     const fresh = 150 - (Date.now() - st.focusedAt);
@@ -463,8 +467,15 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       }
       return;
     case "keyup": release(msg.code); return;
+    case "keydown": // сочетание нажали ещё раз, пока фокус у окошка
+      if (st.recording && matchesDown(msg, settings.trigger?.code ? settings.trigger : DEFAULT_TRIGGER)) {
+        st.triggerDown = false;
+        stopRecording();
+      }
+      return;
     case "diag":
-      sendResponse([`Govori ${chrome.runtime.getManifest().version}`, navigator.userAgent, ...diag].join("\n"));
+      sendResponse([`Govori ${chrome.runtime.getManifest().version}`, navigator.userAgent,
+        `языки: ${navigator.language} [${navigator.languages}], выбран: ${settings.uiLang}, показ: ${settings.bubble}`, ...diag].join("\n"));
       return;
     case "finish": stopRecording(); return;
     case "cancel": stopRecording(true); return;

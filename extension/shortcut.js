@@ -26,13 +26,13 @@ export function isPartOf(code, t) {
 }
 
 const NAMES = {
-  AltLeft: t("keyAltLeft"), AltRight: t("keyAltRight"), ControlLeft: t("keyControlLeft"), ControlRight: t("keyControlRight"),
-  ShiftLeft: t("keyShiftLeft"), ShiftRight: t("keyShiftRight"), Space: t("keySpace"), Backquote: "`",
+  Backquote: "`",
   Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Semicolon: ";", Quote: "'",
   Comma: ",", Period: ".", Slash: "/", Backslash: "\\", Enter: "Enter", Tab: "Tab",
 };
 
 export function keyName(code) {
+  if (isModifierCode(code) || code === "Space") return t("key" + code);
   if (NAMES[code]) return NAMES[code];
   if (/^Key[A-Z]$/.test(code)) return code.slice(3);
   if (/^Digit\d$/.test(code)) return code.slice(5);

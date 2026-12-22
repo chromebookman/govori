@@ -1,5 +1,6 @@
 // Общие настройки и связь с offscreen-документом.
 import { DEFAULT_TRIGGER } from "./shortcut.js";
+import { setLang } from "./i18n.js";
 
 export const DEFAULTS = {
   model: "gigaam-v4",        // см. engine/models.js
@@ -8,7 +9,8 @@ export const DEFAULTS = {
   trigger: DEFAULT_TRIGGER,  // сочетание клавиш
   smartSpacing: true,        // пробел и регистр по контексту курсора
   keyMode: "auto",           // auto (удержание или короткое нажатие) | hold (только пока зажато) | toggle (нажал — нажал)
-  bubble: "window",          // где показывать запись: window (окошко) | cursor (подсказка у курсора)
+  uiLang: "auto",            // язык интерфейса: auto (как в Chrome) | ru | en
+  bubble: "cursor",          // где показывать запись: cursor (подсказка у курсора, всегда поверх окон) | window (окошко)
   mic: "",                   // deviceId микрофона, пусто — системный
   maxMinutes: 10,            // предел одной записи
   histKeep: "count",         // count | size | all | none
@@ -17,7 +19,14 @@ export const DEFAULTS = {
   histAudio: true,           // хранить и звук, а не только текст
 };
 
+// Заодно включает выбранный язык интерфейса.
 export async function getSettings() {
+  const s = await readSettings();
+  setLang(s?.uiLang);
+  return s;
+}
+
+async function readSettings() {
   // В offscreen-документе chrome.storage недоступен — спрашиваем service worker.
   if (!chrome.storage) return sendRetry({ target: "bg", type: "getSettings" });
   const s = await chrome.storage.sync.get(DEFAULTS);

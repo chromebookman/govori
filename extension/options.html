@@ -88,6 +88,14 @@
 
   <section id="settings" hidden>
     <h1 data-i18n="navSettings"></h1>
+    <div class="field">
+      <div><label for="uiLang" data-i18n="uiLang"></label></div>
+      <select id="uiLang">
+        <option value="auto" data-i18n="uiLangAuto"></option>
+        <option value="ru">Русский</option>
+        <option value="en">English</option>
+      </select>
+    </div>
     <h2 data-i18n="grpKeys"></h2>
     <div class="field">
       <div><b data-i18n="shortcut"></b><p id="trigErr" class="bad" role="alert" hidden></p></div>
@@ -107,8 +115,8 @@
     <div class="field">
       <div><label for="bubble" data-i18n="bubbleLabel"></label><p data-i18n="bubbleHint"></p></div>
       <select id="bubble">
-        <option value="window" data-i18n="bubbleWindow"></option>
         <option value="cursor" data-i18n="bubbleCursor"></option>
+        <option value="window" data-i18n="bubbleWindow"></option>
       </select>
     </div>
     <div class="field">

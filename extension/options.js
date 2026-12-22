@@ -20,11 +20,11 @@ const mb = (b) => size(b / 1e6);
 const shortName = (id) => (MODELS[id] ? tr(MODELS[id].title).split(" — ")[0] : id);
 const save = (o) => chrome.storage.sync.set(o);
 
+let s = await getSettings(); // заодно включает язык интерфейса
 document.documentElement.lang = LANG;
 translate();
 $("search").placeholder = $("search").ariaLabel = t("search");
 
-let s = await getSettings();
 let st = { status: {}, downloaded: {}, downloads: {}, usage: 0, backend: "webgpu" };
 let items = [];
 
@@ -500,6 +500,8 @@ for (const k of ["language", "bubble", "maxMinutes", "mic"]) {
   if (k !== "mic") $(k).value = s[k];
   $(k).onchange = () => save({ [k]: (s[k] = k === "maxMinutes" ? Number($(k).value) : $(k).value) });
 }
+$("uiLang").value = s.uiLang;
+$("uiLang").onchange = async () => { await save({ uiLang: $("uiLang").value }); location.reload(); };
 $("clean").checked = s.clean !== "off";
 $("clean").onchange = () => save({ clean: (s.clean = $("clean").checked ? "rules" : "off") });
 $("smartSpacing").checked = s.smartSpacing;

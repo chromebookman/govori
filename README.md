@@ -28,7 +28,7 @@ Cloud dictation tools are great until you remember that every word you say is up
 - 🔒 **Private by design.** Audio is processed on your device and never sent anywhere. There is no server, no analytics, no account.
 - ⌨️ **Works everywhere in ChromeOS.** Govori is an *input method*, like a keyboard layout. It types into Google Docs, Gmail, Slack, Telegram, Android apps, Linux terminals, wherever your cursor is.
 - ✍️ **Ready-to-send text.** The models add punctuation and capital letters themselves and write numbers as digits. Filler sounds ("uh", "um") are removed, and you can say "new line" or "new paragraph".
-- 🎙 **See your voice.** While you speak, a small window shows the live waveform and the timer, with buttons to finish, pause or cancel. If the microphone is silent, it says so.
+- 🎙 **See your voice.** While you speak, a hint at the cursor shows the waveform and the timer, with buttons to finish, pause or cancel. It stays above full-screen apps; a larger window is available in the settings. If the microphone is silent, it says so.
 - 🕘 **Dictation history.** Find and copy earlier dictations, listen to them, or transcribe a recording again with another model. You decide how much to keep, and it all stays on your device.
 - 🌍 **Pick your model.** A best-in-class Russian model, a 25-language European model, and the whole OpenAI Whisper family (99 languages). Download only what you need.
 - ⚡ **Fast.** Uses the GPU through WebGPU when available, and falls back to the CPU automatically.

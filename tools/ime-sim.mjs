@@ -29,13 +29,15 @@ globalThis.chrome = {
   action: { onClicked: ev("act") },
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+set = { bubble: "window" };
 await import("../extension/background.js");
 const key = (type, code, mods = {}) => L.onKeyEvent("e", { type, code, key: code, ...mods });
 const down = () => key("keydown", "KeyV", { altKey: true });
 const up = () => key("keyup", "KeyV");
 let bad = 0;
 const check = (c, m) => { if (!c) bad++; console.log(c ? "✓" : "✗", m); };
-const mode = async (o) => { set = o; L.changed({}, "sync"); await sleep(10); };
+const mode = async (o) => { set = { bubble: "window", ...o }; L.changed({}, "sync"); await sleep(10); };
+const mode2 = async () => { L.changed({}, "sync"); await sleep(10); };
 const reset = () => { sent.length = commits.length = 0; lastCopy = null; candidates = []; };
 const menu = (n) => L.onMenuItemActivated("e", n);
 L.onActivate("e"); L.onFocus({ contextID: 7, type: "text" }); await sleep(20);
@@ -77,6 +79,12 @@ reset(); down(); await sleep(500); L.onBlur(10); L.msg({ target: "bg", type: "ke
 L.onFocus({ contextID: 10, type: "text" }); await sleep(400);
 check(commits.length === 1, "окошко перехватило фокус: отпускание клавиши всё равно вставляет");
 
+reset(); down(); await sleep(30); L.onBlur(10); up(); await sleep(400);
+check([...wins.values()][0]?.focused === true, "окошко открывается впереди, с фокусом");
+L.msg({ target: "bg", type: "keydown", code: "KeyV", altKey: true }); await sleep(100);
+check(wins.size === 0, "повторное сочетание в окошке останавливает запись");
+L.onFocus({ contextID: 10, type: "text" }); await sleep(400); check(commits.length === 1, "и текст вставляется");
+
 console.log("— поля нет");
 reset(); down(); await sleep(50); up(); await sleep(100); L.onBlur(10); L.msg({ target: "bg", type: "finish" }); await sleep(3000);
 check(!commits.length && lastCopy === "Привет, мир." && wins.size === 1, "текст в буфере обмена, окошко сообщает об этом");
@@ -92,9 +100,17 @@ check(!sent.includes("stop"), "«нажать — нажать»: отпуска
 down(); up(); await sleep(300); check(commits.length === 1, "«нажать — нажать»: второе нажатие вставляет");
 
 console.log("— подсказка у курсора");
-await mode({ bubble: "cursor" }); reset(); down(); await sleep(50); up(); await sleep(100);
+set = {}; await mode2(); // по умолчанию
+ reset(); down(); await sleep(50); up(); await sleep(100);
 check(candidates.length === 3 && wins.size === 0, "три кнопки, окошка нет: " + candidates.join(" / "));
 L.onCandidateClicked("e", 1, "left"); await sleep(300); check(commits.length === 1, "клик «Готово» вставляет");
+
+console.log("— язык интерфейса");
+for (const [uiLang, word] of [["ru", "Готово"], ["en", "Done"]]) {
+  set = { uiLang }; await mode2(); reset(); down(); await sleep(50); up(); await sleep(100);
+  check(candidates[0] === word, uiLang + ": " + candidates[0]);
+  L.onCandidateClicked("e", 3, "left"); await sleep(150);
+}
 
 console.log("— ошибки и мелочи");
 await mode({}); micOk = false; reset(); down(); await sleep(400); up(); await sleep(100);

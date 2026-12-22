@@ -1,4 +1,5 @@
 // Окошко записи: живая волна, таймер и кнопки. Решения принимает background.js, здесь только показ.
+import { getSettings } from "./common.js";
 import { LANG, t } from "./i18n.js";
 import { clock, drawWave, icon, translate } from "./ui.js";
 
@@ -7,6 +8,15 @@ const send = (type) => chrome.runtime.sendMessage({ target: "bg", type }).catch(
 const values = [];
 let phase = "recording", last = null, paused = null;
 
+// Фокус у окошка, поэтому сочетание клавиш видит оно, а не метод ввода. Подписываемся до любых ожиданий:
+// клавишу могут отпустить сразу после открытия.
+for (const type of ["keydown", "keyup"]) {
+  addEventListener(type, ({ code, ctrlKey, altKey, shiftKey, repeat }) => {
+    if (!repeat) chrome.runtime.sendMessage({ target: "bg", type, code, ctrlKey, altKey, shiftKey }).catch(() => {});
+  });
+}
+
+await getSettings().catch(() => {}); // включает язык интерфейса
 document.documentElement.lang = LANG;
 translate();
 
@@ -72,6 +82,4 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape") send("cancel");
   if (e.key === "Enter" && e.target.tagName !== "BUTTON") send("finish");
 });
-// Если окошко перехватило фокус, отпускание клавиш увидит оно, а не метод ввода.
-addEventListener("keyup", (e) => chrome.runtime.sendMessage({ target: "bg", type: "keyup", code: e.code }).catch(() => {}));
 addEventListener("resize", draw);
