@@ -28,6 +28,8 @@ Cloud dictation tools are great until you remember that every word you say is up
 - 🔒 **Private by design.** Audio is processed on your device and never sent anywhere. There is no server, no analytics, no account.
 - ⌨️ **Works everywhere in ChromeOS.** Govori is an *input method*, like a keyboard layout. It types into Google Docs, Gmail, Slack, Telegram, Android apps, Linux terminals, wherever your cursor is.
 - ✍️ **Ready-to-send text.** The models add punctuation and capital letters themselves and write numbers as digits. Filler sounds ("uh", "um") are removed, and you can say "new line" or "new paragraph".
+- 🎙 **See your voice.** While you speak, a small window shows the live waveform and the timer, with buttons to finish, pause or cancel. If the microphone is silent, it says so.
+- 🕘 **Dictation history.** Find and copy earlier dictations, listen to them, or transcribe a recording again with another model. You decide how much to keep, and it all stays on your device.
 - 🌍 **Pick your model.** A best-in-class Russian model, a 25-language European model, and the whole OpenAI Whisper family (99 languages). Download only what you need.
 - ⚡ **Fast.** Uses the GPU through WebGPU when available, and falls back to the CPU automatically.
 - 🆓 **Free and open source.** MIT license.
@@ -52,9 +54,10 @@ Until then, install it manually. It takes two minutes:
 | Hold <kbd>Alt</kbd> + <kbd>V</kbd>, speak, release | Text is typed where your cursor is |
 | Tap <kbd>Alt</kbd> + <kbd>V</kbd> | Hands-free: records until you tap again |
 | <kbd>Esc</kbd> while recording | Cancel |
+| Keyboard icon in the shelf → **Start dictation** | The same without the shortcut |
 | Say "new line" / "new paragraph" | Line break / paragraph break |
 
-The shortcut can be changed in the settings. While Govori is active, your keyboard types normally.
+In the settings you can change the shortcut and choose how it works: hold or tap, only while held, or press to start and press to finish. While Govori is active, your keyboard types normally.
 
 ## Models
 
@@ -99,8 +102,11 @@ Whisper models detect the language automatically, or you can pin one in the sett
 
 ```
 extension/            the Chrome extension (load this folder)
-  background.js       input method: shortcut, status, inserting text
+  background.js       input method: shortcut, recording window, inserting text
+  bubble.*            the recording window: waveform, timer, buttons
+  options.*           the Govori page: dictate, history, models, settings
   offscreen.js        microphone and model host
+  history.js          dictation history (IndexedDB)
   engine/
     models.js         model catalog (add new models here)
     engine.js         GigaAM / Parakeet transducer decoding
@@ -121,12 +127,13 @@ Add an entry to `extension/engine/models.js` with the Hugging Face repository, a
 ```bash
 cd tools && npm install
 node node-test.mjs gigaam-v4 cpu sample.wav    # engine in Node, compares with the Python reference
+node ime-sim.mjs                                # input method logic without ChromeOS
 node e2e.mjs sample.wav                         # full extension in headless Chromium
 ```
 
 ## Privacy
 
-Govori has no server. Audio is recorded and recognized on your device. The only network requests download model files from Hugging Face when you click **Download**. Read the [privacy policy](PRIVACY.md).
+Govori has no server. Audio is recorded and recognized on your device. The history (the last 30 dictations by default) is also kept only there, and you can limit it, turn it off or delete it. The only network requests download model files from Hugging Face when you click **Download**. Read the [privacy policy](PRIVACY.md).
 
 ## Support the project
 

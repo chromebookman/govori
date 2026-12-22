@@ -1,45 +1,68 @@
-// Метод ввода «Диктовка». Ловит клавишу-триггер, управляет записью и вставляет текст.
+// Метод ввода Govori. Ловит клавишу-триггер, управляет записью и вставляет текст.
 //
-// Управление (по умолчанию Alt + V, меняется в настройках):
-//   • удерживать — говорить, отпустить — текст вставится (как рация);
-//   • коротко нажать — запись до следующего нажатия (руки свободны);
-//   • Esc во время записи — отмена.
+// Запись НЕ привязана к полю, где её начали: клик по меню у часов или по окошку записи
+// отбирает у поля фокус, и это нормально. Текст вставляется в то поле, которое
+// в фокусе, когда он готов; если такого нет — попадает в буфер обмена.
 
 import { DEFAULTS, getSettings } from "./common.js";
 import { matchesDown, isPartOf, DEFAULT_TRIGGER } from "./shortcut.js";
 import { t } from "./i18n.js";
 
-// chrome.input.ime есть только в ChromeOS; на других ОС работает только страница настроек.
+// chrome.input.ime есть только в ChromeOS; на других ОС работает только страница Govori.
 const ime = chrome.input?.ime;
 const TAP_MS = 350;
 
 const st = {
   engineID: null,
   contextID: null,
+  contextType: "",
+  focusedAt: 0,
+  blurredAt: 0,
   before: "",          // текст слева от курсора (для пробелов и регистра)
   recording: false,
+  paused: false,
   busy: false,         // идёт распознавание
-  mode: "hold",        // hold | toggle
+  mode: "hold",        // hold — остановить при отпускании | toggle — при следующем нажатии
+  started: null,       // Promise<bool>: удалось ли включить микрофон
   pressAt: 0,
+  lastDown: 0,
   triggerDown: false,  // сочетание сейчас зажато
-  recContext: null,    // поле, где начали запись
-  recBefore: "",
+  lostFocus: false,    // фокус уходил, пока клавиша была зажата (отпускание могли не увидеть)
 };
 
 let settings = { ...DEFAULTS };
-getSettings().then((s) => (settings = s));
-chrome.storage.onChanged.addListener(() => getSettings().then((s) => (settings = s)));
+const loadSettings = () => getSettings().then((s) => (settings = s));
 
 // Восстановление после перезапуска service worker.
-chrome.storage.session.get(["engineID", "contextID"]).then((s) => {
-  st.engineID ??= s.engineID ?? null;
-  st.contextID ??= s.contextID ?? null;
-});
-const persist = () => chrome.storage.session.set({ engineID: st.engineID, contextID: st.contextID });
+const ready = Promise.all([
+  loadSettings(),
+  chrome.storage.session.get(["engineID", "contextID", "contextType", "recording", "bubbleId"]).then((s) => {
+    st.engineID ??= s.engineID ?? null;
+    st.contextID ??= s.contextID ?? null;
+    st.contextType ||= s.contextType || "";
+    bubble.id ??= s.bubbleId ?? null;
+    if (s.recording && !st.started) {
+      st.recording = true;
+      st.mode = "toggle";
+      st.started = Promise.resolve(true);
+      bubble.view = { phase: "recording" };
+    }
+  }),
+]);
+const persist = () =>
+  chrome.storage.session.set({
+    engineID: st.engineID, contextID: st.contextID, contextType: st.contextType, recording: st.recording, bubbleId: bubble.id,
+  });
 
 // ---------- offscreen (микрофон) ----------
 
-async function ensureOffscreen() {
+let creatingOffscreen = null;
+function ensureOffscreen() {
+  creatingOffscreen ??= createOffscreen().finally(() => (creatingOffscreen = null));
+  return creatingOffscreen;
+}
+
+async function createOffscreen() {
   const ctx = await chrome.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"] });
   if (ctx.length) return;
   await chrome.offscreen.createDocument({
@@ -66,36 +89,121 @@ async function sendRetry(msg) {
   }
 }
 
+// ---------- что видит пользователь во время записи ----------
+//
+// Два вида: «окошко» (bubble.html — живая волна и кнопки) и «подсказка у курсора»
+// (родное окно кандидатов ChromeOS). Подсказке нужно поле в фокусе; если его нет, показываем окошко.
+// Текст в само поле до готового результата не пишем: при потере фокуса система вставила бы его насовсем.
 
-// ---------- индикатор в поле ввода ----------
+const bubble = { id: null, creating: null, view: null, timer: null, useWindow: true, cursorOn: false };
+const BUBBLE = { width: 400, height: 190 };
 
-function showComposition(text) {
-  const contextID = st.recContext ?? st.contextID;
-  if (contextID == null) return;
-  ime?.setComposition({ contextID, text, cursor: text.length }).catch(() => {});
+async function show(view, hideAfter = 0) {
+  clearTimeout(bubble.timer);
+  bubble.view = view;
+  if (hideAfter) bubble.timer = setTimeout(hide, hideAfter);
+  if (settings.bubble === "cursor" && st.contextID != null && !bubble.id && !bubble.creating) {
+    drawCursor(view);
+    return;
+  }
+  clearCursor();
+  await openWindow();
+  chrome.runtime.sendMessage({ target: "bubble", view }).catch(() => {});
 }
 
-function clearComposition(contextID = st.recContext ?? st.contextID) {
-  if (contextID == null) return;
-  ime?.clearComposition({ contextID }).catch(() => {});
+async function hide() {
+  clearTimeout(bubble.timer);
+  bubble.view = null;
+  clearCursor();
+  await bubble.creating;
+  const id = bubble.id;
+  bubble.id = null;
+  persist();
+  if (id != null) await chrome.windows.remove(id).catch(() => {});
 }
 
-function bars(level) {
-  const n = Math.min(5, Math.round(Math.sqrt(level) * 8));
-  return "▮".repeat(n) + "▯".repeat(5 - n);
+async function openWindow() {
+  if (bubble.creating) return bubble.creating;
+  if (bubble.id != null) {
+    if (await chrome.windows.get(bubble.id).catch(() => null)) return;
+    bubble.id = null;
+  }
+  bubble.creating = (async () => {
+    const opts = { url: "bubble.html", type: "popup", focused: false, ...BUBBLE };
+    let pos = {};
+    try {
+      // внизу по центру окна, с которым работает пользователь
+      const w = await chrome.windows.getLastFocused();
+      pos = { left: Math.round(w.left + (w.width - BUBBLE.width) / 2), top: Math.round(w.top + w.height - BUBBLE.height - 24) };
+    } catch {}
+    const w = await chrome.windows.create({ ...opts, ...pos }).catch(() => chrome.windows.create(opts)).catch(() => null);
+    bubble.id = w?.id ?? null;
+    persist();
+  })();
+  await bubble.creating;
+  bubble.creating = null;
 }
+
+// Если пользователь нажал кнопку в окошке, фокус у него: закрываем, чтобы он вернулся в поле ввода.
+async function releaseFocus() {
+  await bubble.creating;
+  if (bubble.id == null) return;
+  const w = await chrome.windows.get(bubble.id).catch(() => null);
+  if (w?.focused) await hide();
+}
+
+chrome.windows.onRemoved.addListener((id) => {
+  if (id !== bubble.id) return;
+  bubble.id = null;
+  persist();
+  if (st.recording) stopRecording(true); // закрыли крестиком
+});
+
+const BLOCKS = "▁▂▃▄▅▆▇█";
+const wave = (levels = []) => levels.map((v) => BLOCKS[Math.min(7, Math.floor(v * 8))]).join("").padStart(14, "▁");
 
 function fmt(sec) {
   const s = Math.floor(sec);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-function flashError(msg) {
-  console.warn("[govori]", msg);
+function drawCursor(view, tick) {
+  if (!ime || !st.engineID || st.contextID == null) return;
+  bubble.cursorOn = true;
+  let head = "", rows = [];
+  if (view.phase === "recording") {
+    head = tick ? `${fmt(tick.seconds)}  ${wave(tick.levels)}${tick.silent ? "  " + t("micSilentShort") : ""}` : t("speak");
+    rows = [t("bubbleDone"), st.paused ? t("bubbleResume") : t("bubblePause"), t("bubbleCancel")];
+  } else {
+    rows = [view.phase === "recognizing" ? t("recognizing") : view.text];
+  }
+  ime.setCandidateWindowProperties({
+    engineID: st.engineID,
+    properties: {
+      visible: true, vertical: true, cursorVisible: false, pageSize: rows.length, windowPosition: "cursor",
+      auxiliaryText: head, auxiliaryTextVisible: !!head,
+    },
+  }).catch(() => {});
+  ime.setCandidates({ contextID: st.contextID, candidates: rows.map((candidate, i) => ({ candidate, id: i + 1 })) }).catch(() => {});
+}
+
+function clearCursor() {
+  if (!bubble.cursorOn) return;
+  bubble.cursorOn = false;
+  if (st.engineID) ime?.setCandidateWindowProperties({ engineID: st.engineID, properties: { visible: false } }).catch(() => {});
+}
+
+ime?.onCandidateClicked.addListener((_engineID, id) => {
+  if (!st.recording) return;
+  if (id === 1) stopRecording();
+  if (id === 2) togglePause();
+  if (id === 3) stopRecording(true);
+});
+
+function fail(msg) {
+  console.info("[govori]", msg); // не warn: иначе Chrome покажет это как «ошибку расширения»
   chrome.storage.session.set({ lastError: msg, lastErrorAt: Date.now() });
-  showComposition("⚠ " + msg.slice(0, 80));
-  const ctx = st.recContext ?? st.contextID;
-  setTimeout(() => clearComposition(ctx), 3500);
+  return show({ phase: "error", text: msg }, 5000);
 }
 
 // ---------- запись ----------
@@ -103,59 +211,86 @@ function flashError(msg) {
 async function startRecording(mode) {
   if (st.recording || st.busy) return;
   st.recording = true;
+  st.paused = false;
   st.mode = mode;
-  st.recContext = st.contextID;
-  st.recBefore = st.before;
-  showComposition(t("speak"));
-  updateMenu();
-  const r = await toOffscreen({ type: "start" }).catch((e) => ({ ok: false, error: String(e) }));
-  if (!r?.ok) {
-    st.recording = false;
+  st.lostFocus = false;
+  st.started = (async () => {
+    await ready;
+    persist();
     updateMenu();
-    flashError(r?.error || t("micFailed"));
-  }
+    const mic = toOffscreen({ type: "start", source: "ime" }).catch((e) => ({ ok: false, error: String(e) }));
+    // Из меню у часов поле получает фокус обратно не сразу — подождём, чтобы подсказка встала к курсору.
+    if (settings.bubble === "cursor") await focusReturns(600);
+    if (st.recording) await show({ phase: "recording" });
+    const r = await mic;
+    if (r?.ok) return true;
+    st.recording = false;
+    persist();
+    updateMenu();
+    await fail(r?.error || t("micFailed"));
+    return false;
+  })();
+  return st.started;
 }
 
 async function stopRecording(cancel = false) {
   if (!st.recording) return;
   st.recording = false;
-  st.busy = !cancel;
+  st.busy = true;
+  persist();
   updateMenu();
-  if (cancel) {
-    clearComposition();
-    await toOffscreen({ type: "cancel" }).catch(() => {});
-    st.recContext = null;
-    return;
-  }
-  showComposition(t("recognizing"));
-  const r = await toOffscreen({ type: "stop" }).catch((e) => ({ ok: false, error: String(e) }));
-  st.busy = false;
-  updateMenu();
-  const contextID = st.recContext;
-  st.recContext = null;
-  if (!r?.ok) {
-    st.recContext = contextID;
-    flashError(r?.error || t("asrFailed"));
-    st.recContext = null;
-    return;
-  }
-  const text = adapt(r.text || "", st.recBefore);
-  chrome.storage.session.set({ last: { ...r, text } });
-  if (!text) {
-    clearComposition(contextID);
-    return;
-  }
-  if (contextID != null && contextID === st.contextID) {
-    ime.commitText({ contextID, text }).catch(() => copyFallback(text));
-  } else {
-    // Пока распознавали, фокус ушёл из поля — кладём текст в буфер обмена.
-    clearComposition(contextID);
-    copyFallback(text);
+  try {
+    if (!(await st.started)) return;
+    if (cancel) {
+      await hide();
+      await toOffscreen({ type: "cancel" }).catch(() => {});
+      return;
+    }
+    await releaseFocus();
+    if (bubble.id != null || bubble.cursorOn) await show({ phase: "recognizing" });
+    const r = await toOffscreen({ type: "stop" }).catch((e) => ({ ok: false, error: String(e) }));
+    if (!r?.ok) await fail(r?.error || t("asrFailed"));
+    else if (r.text) await insert(r.text);
+    else await hide();
+  } finally {
+    st.busy = false;
+    updateMenu();
   }
 }
 
-function copyFallback(text) {
-  toOffscreen({ type: "copy", text }).catch(() => {});
+async function togglePause() {
+  if (!st.recording) return;
+  const r = await toOffscreen({ type: "pause" }).catch(() => null);
+  if (r?.ok) st.paused = r.paused;
+  st.mode = "toggle"; // после паузы отпускание клавиши уже ничего не значит
+}
+
+// ---------- вставка ----------
+
+let waiters = [];
+function focusReturns(ms) {
+  if (st.contextID != null) return Promise.resolve(true);
+  return new Promise((res) => {
+    waiters.push(res);
+    setTimeout(() => res(false), ms);
+  });
+}
+
+async function insert(raw) {
+  clearCursor();
+  if (st.engineID && (await focusReturns(2500)) && st.contextType !== "password") {
+    // сразу после фокуса ChromeOS ещё не прислала текст вокруг курсора
+    const fresh = 150 - (Date.now() - st.focusedAt);
+    if (fresh > 0) await new Promise((r) => setTimeout(r, fresh));
+    const contextID = st.contextID;
+    if (contextID != null) {
+      const ok = await ime.commitText({ contextID, text: adapt(raw, st.before) }).then((r) => r !== false, () => false);
+      if (ok) return hide();
+    }
+  }
+  const r = await toOffscreen({ type: "copy", text: raw }).catch(() => null);
+  if (r?.ok) await show({ phase: "copied", text: t("copiedPaste") }, 4000);
+  else await fail(t("errInsert"));
 }
 
 // Пробел перед вставкой и строчная буква, если продолжаем начатое предложение.
@@ -182,38 +317,41 @@ const COMMON = new Set(
 
 // ---------- события метода ввода ----------
 
-if (ime) ime.onActivate.addListener((engineID) => {
+ime?.onActivate.addListener((engineID) => {
   st.engineID = engineID;
   persist();
   updateMenu();
+  chrome.storage.local.set({ imeSeen: true }); // для списка первых шагов на странице
   // offscreen-документ сам начнёт загружать модель в память
   ensureOffscreen().catch(() => {});
 });
 
 ime?.onDeactivated.addListener(() => {
-  if (st.recording) stopRecording(true);
+  clearCursor();
   st.engineID = null;
+  st.contextID = null;
   persist();
+  if (st.recording) stopRecording(); // переключили раскладку: сказанное не выбрасываем, оно уйдёт в буфер обмена
 });
 
 ime?.onFocus.addListener((context) => {
   st.contextID = context.contextID;
+  st.contextType = context.type || "";
+  st.focusedAt = Date.now();
   st.before = "";
   persist();
+  for (const w of waiters.splice(0)) w(true);
 });
 
 ime?.onBlur.addListener((contextID) => {
   if (st.contextID === contextID) st.contextID = null;
+  st.blurredAt = Date.now();
+  if (st.triggerDown) st.lostFocus = true;
   persist();
 });
 
 ime?.onSurroundingTextChanged.addListener((_engineID, info) => {
-  if (st.recording || st.busy) return; // там сейчас наш индикатор
   st.before = info.text.slice(0, Math.min(info.focus, info.anchor));
-});
-
-ime?.onReset.addListener(() => {
-  if (st.recording) stopRecording(true);
 });
 
 ime?.onKeyEvent.addListener((engineID, e) => {
@@ -221,12 +359,18 @@ ime?.onKeyEvent.addListener((engineID, e) => {
   const trig = settings.trigger?.code ? settings.trigger : DEFAULT_TRIGGER;
 
   if (e.type === "keydown") {
-    if (e.code === trig.code && st.triggerDown) return true; // автоповтор
+    const gap = Date.now() - st.lastDown;
+    if (e.code === trig.code) st.lastDown = Date.now();
+    if (e.code === trig.code && st.triggerDown) {
+      if (!st.lostFocus || gap < 700) return true; // автоповтор
+      st.mode = "toggle"; // отпускание пропустили, пока фокуса не было: это новое нажатие
+    }
     if (matchesDown(e, trig)) {
       st.triggerDown = true;
+      st.lostFocus = false;
       if (!st.recording) {
         st.pressAt = Date.now();
-        startRecording("hold");
+        startRecording(settings.keyMode === "toggle" ? "toggle" : "hold");
       } else if (st.mode === "toggle") {
         stopRecording();
       }
@@ -243,8 +387,9 @@ ime?.onKeyEvent.addListener((engineID, e) => {
     // отпустили любую клавишу сочетания (например, сначала Alt, потом V)
     st.triggerDown = false;
     if (st.recording && st.mode === "hold") {
-      if (Date.now() - st.pressAt < TAP_MS) st.mode = "toggle";
-      else stopRecording();
+      if (Date.now() - st.pressAt >= TAP_MS) stopRecording();
+      else if (settings.keyMode === "hold") stopRecording(true); // случайное касание
+      else st.mode = "toggle";
     }
     return e.code === trig.code; // отпускание модификатора пропускаем в систему
   }
@@ -252,7 +397,7 @@ ime?.onKeyEvent.addListener((engineID, e) => {
   return false;
 });
 
-// Меню метода ввода (в системном трее, значок раскладки).
+// Меню метода ввода (у часов, значок раскладки).
 function updateMenu() {
   if (!st.engineID || !ime) return;
   ime
@@ -260,6 +405,8 @@ function updateMenu() {
       engineID: st.engineID,
       items: [
         { id: "toggle", label: st.recording ? t("menuStop") : st.busy ? t("menuBusy") : t("menuStart") },
+        ...(st.recording ? [{ id: "cancel", label: t("menuCancel") }] : []),
+        { id: "history", label: t("menuHistory") },
         { id: "options", label: t("menuSettings") },
       ],
     })
@@ -267,37 +414,51 @@ function updateMenu() {
 }
 
 ime?.onMenuItemActivated.addListener((_engineID, name) => {
-  if (name === "options") chrome.runtime.openOptionsPage();
+  if (name === "options") openPage("settings");
+  if (name === "history") openPage("history");
+  if (name === "cancel") stopRecording(true);
   if (name === "toggle") st.recording ? stopRecording() : startRecording("toggle");
 });
 
 // ---------- прочее ----------
 
-chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
+const openPage = (tab = "") => chrome.tabs.create({ url: "options.html" + (tab && "#" + tab) });
+
+chrome.action.onClicked.addListener(() => openPage());
 
 chrome.runtime.onInstalled.addListener((d) => {
-  if (d.reason === "install") chrome.runtime.openOptionsPage();
+  if (d.reason === "install") openPage();
 });
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.target !== "bg") return;
-  if (msg.type === "tick" && st.recording) {
-    showComposition(`🎙 ${fmt(msg.seconds)} ${bars(msg.level)}`);
-  }
-  if (msg.type === "getSettings") {
-    getSettings().then(sendResponse);
-    return true;
-  }
-  if (msg.type === "ensureOffscreen") {
-    ensureOffscreen().then(
-      () => sendResponse({ ok: true }),
-      (e) => sendResponse({ ok: false, error: String(e) })
-    );
-    return true;
+  switch (msg.type) {
+    case "tick":
+      if (st.recording && bubble.cursorOn) {
+        if (st.contextID != null) drawCursor({ phase: "recording" }, msg);
+        else if (Date.now() - st.blurredAt > 1500) show({ phase: "recording" }); // поле закрыли — нужны кнопки
+      }
+      return;
+    case "finish": stopRecording(); return;
+    case "cancel": stopRecording(true); return;
+    case "pause": togglePause(); return;
+    case "bubbleView":
+      ready.then(() => sendResponse(bubble.view));
+      return true;
+    case "getSettings":
+      getSettings().then(sendResponse);
+      return true;
+    case "ensureOffscreen":
+      ensureOffscreen().then(
+        () => sendResponse({ ok: true }),
+        (e) => sendResponse({ ok: false, error: String(e) })
+      );
+      return true;
   }
 });
 
-// Если настройки движка поменялись — подготовить новую модель.
-chrome.storage.onChanged.addListener((ch) => {
+chrome.storage.onChanged.addListener((ch, area) => {
+  if (area !== "sync") return;
+  loadSettings();
   if (ch.model) toOffscreen({ type: "warmup" }).catch(() => {}); // только если уже скачана
 });

@@ -1,0 +1,34 @@
+/* Общие цвета и элементы: страница Govori и окошко записи. */
+:root {
+  color-scheme: light dark;
+  --bg: oklch(0.985 0.002 50); --side: oklch(0.955 0.004 50); --raise: #fff;
+  --ink: oklch(0.24 0.012 50); --muted: oklch(0.47 0.014 50); --line: oklch(0.89 0.006 50);
+  --accent: oklch(0.55 0.175 41); --accent-ink: #fff; --accent-soft: oklch(0.945 0.03 50);
+  --ok: oklch(0.52 0.13 150); --bad: oklch(0.52 0.19 25); --wave: oklch(0.78 0.02 50);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: oklch(0.195 0.006 50); --side: oklch(0.165 0.005 50); --raise: oklch(0.245 0.008 50);
+    --ink: oklch(0.94 0.006 60); --muted: oklch(0.72 0.012 55); --line: oklch(0.31 0.009 50);
+    --accent: oklch(0.73 0.165 48); --accent-ink: oklch(0.2 0.03 45); --accent-soft: oklch(0.29 0.045 45);
+    --ok: oklch(0.77 0.15 152); --bad: oklch(0.72 0.16 25); --wave: oklch(0.46 0.018 50);
+  }
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 "Google Sans Text", "Google Sans", Roboto, system-ui, sans-serif; accent-color: var(--accent); caret-color: var(--accent); }
+::selection { background: var(--accent); color: var(--accent-ink); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+button, select, input { font: inherit; color: inherit; }
+button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--raise); cursor: pointer; white-space: nowrap; transition: background .15s, border-color .15s, color .15s; }
+button:hover { border-color: var(--muted); }
+button:active { background: var(--accent-soft); }
+button:disabled { opacity: .55; cursor: default; border-color: var(--line); }
+button.primary { background: var(--accent); border-color: transparent; color: var(--accent-ink); font-weight: 600; }
+button.primary:hover { background: color-mix(in oklch, var(--accent) 88%, var(--ink)); }
+button.quiet { background: none; border-color: transparent; color: var(--muted); padding: 0 10px; }
+button.quiet:hover { background: var(--accent-soft); color: var(--ink); }
+button.icon { width: 36px; padding: 0; }
+canvas { display: block; width: 100%; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

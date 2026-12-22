@@ -7,6 +7,14 @@ export const DEFAULTS = {
   clean: "rules",            // rules | off
   trigger: DEFAULT_TRIGGER,  // сочетание клавиш
   smartSpacing: true,        // пробел и регистр по контексту курсора
+  keyMode: "auto",           // auto (удержание или короткое нажатие) | hold (только пока зажато) | toggle (нажал — нажал)
+  bubble: "window",          // где показывать запись: window (окошко) | cursor (подсказка у курсора)
+  mic: "",                   // deviceId микрофона, пусто — системный
+  maxMinutes: 10,            // предел одной записи
+  histKeep: "count",         // count | size | all | none
+  histCount: 30,
+  histMB: 1000,
+  histAudio: true,           // хранить и звук, а не только текст
 };
 
 export async function getSettings() {

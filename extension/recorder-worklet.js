@@ -1,8 +1,8 @@
-// AudioWorklet: собирает отсчёты пачками по ~0.25 с и отдаёт в основной поток.
+// AudioWorklet: собирает отсчёты пачками по 50 мс и отдаёт в основной поток.
 class PcmCollector extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.buf = new Float32Array(4000);
+    this.buf = new Float32Array(800);
     this.n = 0;
     this.port.onmessage = (e) => {
       if (e.data === "flush") {
@@ -18,7 +18,7 @@ class PcmCollector extends AudioWorkletProcessor {
         this.buf[this.n++] = ch[i];
         if (this.n === this.buf.length) {
           this.port.postMessage(this.buf);
-          this.buf = new Float32Array(4000);
+          this.buf = new Float32Array(800);
           this.n = 0;
         }
       }

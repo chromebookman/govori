@@ -4,126 +4,128 @@
 <meta charset="utf-8" />
 <title>Govori</title>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<style>
-  :root {
-    color-scheme: light dark;
-    --bg: #f6f5f2; --card: #fff; --ink: #1d1d1b; --muted: #636260; --line: #e4e2dc;
-    --accent: #c2410c; --on-accent: #fff; --ok: #15803d; --bad: #b91c1c;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #17171a; --card: #212126; --ink: #ecebe8; --muted: #a3a29e; --line: #34343a; --accent: #fb923c; --on-accent: #1d1d1b; --ok: #4ade80; --bad: #f87171; }
-  }
-  * { box-sizing: border-box; }
-  [hidden] { display: none !important; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, "Roboto", sans-serif; }
-  main { max-width: 760px; margin: 0 auto; padding: 40px 20px 80px; }
-  h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.01em; }
-  .lead { color: var(--muted); margin: 0 0 28px; }
-  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin-bottom: 16px; }
-  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
-  .row { display: flex; align-items: center; gap: 12px; padding: 10px 0; flex-wrap: wrap; }
-  .row + .row { border-top: 1px solid var(--line); }
-  .row .label { flex: 1 1 260px; }
-  .hint { display: block; color: var(--muted); font-size: 13px; }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: none; }
-  .dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); }
-  .dot.busy { background: var(--accent); animation: pulse 1s infinite alternate; }
-  @keyframes pulse { to { opacity: .35; } }
-  @media (prefers-reduced-motion: reduce) { .dot.busy { animation: none; } }
-  button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 10px; padding: 8px 14px; cursor: pointer; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
-  button:disabled { opacity: .5; cursor: default; }
-  select, input[type=text] { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); min-width: 240px; max-width: 100%; }
-  #rec { min-width: 180px; }
-  #rec.on { background: var(--bad); border-color: var(--bad); color: var(--on-accent); }
-  #out { white-space: pre-wrap; background: var(--bg); border-radius: 10px; padding: 12px 14px; min-height: 52px; margin-top: 12px; }
-  .meta { color: var(--muted); font-size: 13px; margin-top: 6px; min-height: 20px; }
-  progress { width: 100%; height: 8px; accent-color: var(--accent); }
-  ol { margin: 0; padding-left: 20px; } ol li { margin: 6px 0; }
-  kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; background: var(--bg); }
-  .err { color: var(--bad); }
-  kbd.combo { font-size: 14px; padding: 4px 10px; }
-  #trigSet.listening { border-color: var(--accent); color: var(--accent); }
-</style>
+<link rel="icon" href="icons/icon32.png" />
+<link rel="stylesheet" href="ui.css" />
+<link rel="stylesheet" href="options.css" />
 </head>
 <body>
-<main>
-  <h1>Govori</h1>
-  <p class="lead" data-i18n="lead"></p>
+<nav id="nav">
+  <div id="brand"><img src="icons/icon48.png" alt="" width="30" height="30" />Govori</div>
+  <a href="#home" data-icon="mic"><span data-i18n="navHome"></span></a>
+  <a href="#history" data-icon="history"><span data-i18n="navHistory"></span></a>
+  <a href="#models" data-icon="models"><span data-i18n="navModels"></span></a>
+  <a href="#settings" data-icon="settings"><span data-i18n="navSettings"></span></a>
+</nav>
 
-  <section>
-    <h2 data-i18n="secStatus"></h2>
-    <div class="row">
-      <span class="dot" id="engDot"></span>
-      <span class="label"><b data-i18n="engLabel"></b><span class="hint" id="engText">…</span></span>
+<main>
+  <section id="home" hidden>
+    <h1 id="hero"></h1>
+    <p class="lead" id="heroHint"></p>
+
+    <div id="setup" hidden>
+      <h2 data-i18n="setupTitle"></h2>
+      <ol>
+        <li id="stepModel"><i></i><div><b data-i18n="stepModel"></b><p data-i18n="stepModelHint"></p></div><a class="btn" href="#models" data-i18n="goModels"></a></li>
+        <li id="stepMic"><i></i><div><b data-i18n="stepMic"></b><p id="micHint"></p></div><button id="micGrant" data-i18n="micGrant"></button></li>
+        <li id="stepIme"><i></i><div><b data-i18n="stepIme"></b><p data-i18n-html="stepImeHint"></p></div></li>
+      </ol>
     </div>
-    <div class="row">
-      <span class="dot" id="micDot"></span>
-      <span class="label"><b data-i18n="micLabel"></b><span class="hint" id="micText">…</span></span>
-      <button class="primary" id="micGrant" data-i18n="micGrant"></button>
+
+    <div id="try">
+      <h2 data-i18n="tryTitle"></h2>
+      <canvas id="live" aria-hidden="true"></canvas>
+      <div class="bar">
+        <button class="primary" id="rec"></button>
+        <span id="tryMeta" class="muted" role="status"></span>
+      </div>
+      <p id="out" role="status" hidden></p>
     </div>
-    <div class="row" id="errRow" hidden>
-      <span class="dot bad"></span>
-      <span class="label"><b data-i18n="lastError"></b><span class="hint err" id="errText"></span></span>
+
+    <p id="lastErr" class="bad" hidden></p>
+
+    <div id="recentBox" hidden>
+      <h2><span data-i18n="recent"></span><a href="#history" data-i18n="allHistory"></a></h2>
+      <div id="recent" class="list"></div>
     </div>
   </section>
 
-  <section>
-    <h2 data-i18n="secModel"></h2>
-    <div class="row">
-      <span class="label"><b data-i18n="modelLabel"></b><span class="hint" id="modelInfo"></span></span>
-      <select id="model"></select>
+  <section id="history" hidden>
+    <h1 data-i18n="navHistory"></h1>
+    <div id="keep">
+      <label for="histKeep" data-i18n="keepLabel"></label>
+      <select id="histKeep">
+        <option value="count" data-i18n="keepCount"></option>
+        <option value="size" data-i18n="keepSize"></option>
+        <option value="all" data-i18n="keepAll"></option>
+        <option value="none" data-i18n="keepNone"></option>
+      </select>
+      <span id="countBox"><input type="number" id="histCount" min="1" max="100000" aria-labelledby="unitItems" /> <span id="unitItems" data-i18n="unitItems"></span></span>
+      <span id="sizeBox"><input type="number" id="histMB" min="1" max="100000" aria-labelledby="unitMB" /> <span id="unitMB" data-i18n="unitMB"></span></span>
+      <label id="audioBox" class="check"><input type="checkbox" id="histAudio" /> <span data-i18n="keepAudio"></span></label>
     </div>
-    <div class="row" id="langRow" hidden>
-      <span class="label"><b data-i18n="speechLang"></b><span class="hint" data-i18n="speechLangHint"></span></span>
+    <p id="audioHint" class="muted small" data-i18n="keepAudioHint" hidden></p>
+    <div class="bar" id="histBar">
+      <input type="search" id="search" />
+      <span id="histUsage" class="muted small"></span>
+      <button class="quiet" id="delAll" data-i18n="delAll"></button>
+    </div>
+    <div id="histList"></div>
+    <button id="more" data-i18n="more" hidden></button>
+    <div id="histEmpty" hidden><b></b><p class="muted"></p></div>
+  </section>
+
+  <section id="models" hidden>
+    <h1 data-i18n="navModels"></h1>
+    <p class="lead" data-i18n="modelsLead"></p>
+    <div id="modelList" class="list"></div>
+    <div class="field" id="langRow">
+      <div><label for="language" data-i18n="speechLang"></label><p data-i18n="speechLangHint"></p></div>
       <select id="language"></select>
     </div>
-    <div class="row">
-      <span class="label"><b data-i18n="filesLabel"></b><span class="hint" id="dlText">—</span>
-        <progress id="dlBar" max="1" value="0" hidden></progress></span>
-      <button class="primary" id="dlBtn" data-i18n="dlBtn"></button>
-    </div>
+    <p id="modelsUsage" class="muted small"></p>
+    <p id="credits" class="muted small"></p>
   </section>
 
-  <section>
-    <h2 data-i18n="secCheck"></h2>
-    <button class="primary" id="rec" data-i18n="rec"></button>
-    <div id="out"></div>
-    <div class="meta" id="meta"></div>
-  </section>
-
-  <section>
-    <h2 data-i18n="secSettings"></h2>
-    <div class="row">
-      <span class="label"><b data-i18n="shortcut"></b><span class="hint" data-i18n-html="shortcutHint"></span></span>
-      <kbd id="trigLabel" class="combo">Alt + V</kbd>
+  <section id="settings" hidden>
+    <h1 data-i18n="navSettings"></h1>
+    <h2 data-i18n="grpKeys"></h2>
+    <div class="field">
+      <div><b data-i18n="shortcut"></b><p id="trigErr" class="bad" role="alert" hidden></p></div>
+      <kbd id="trigLabel"></kbd>
       <button id="trigSet" data-i18n="change"></button>
     </div>
-    <div class="row">
-      <span class="label"><b data-i18n="clean"></b><span class="hint" data-i18n="cleanHint"></span></span>
-      <select id="clean">
-        <option value="rules" data-i18n="cleanRules"></option>
-        <option value="off" data-i18n="cleanOff"></option>
+    <fieldset id="keyMode">
+      <legend data-i18n="keyMode"></legend>
+      <label><input type="radio" name="keyMode" value="auto" /><span><b data-i18n="modeAuto"></b><p data-i18n="modeAutoHint"></p></span></label>
+      <label><input type="radio" name="keyMode" value="hold" /><span><b data-i18n="modeHold"></b><p data-i18n="modeHoldHint"></p></span></label>
+      <label><input type="radio" name="keyMode" value="toggle" /><span><b data-i18n="modeToggle"></b><p data-i18n="modeToggleHint"></p></span></label>
+    </fieldset>
+    <div class="field">
+      <div><label for="mic" data-i18n="mic"></label></div>
+      <select id="mic"></select>
+    </div>
+    <div class="field">
+      <div><label for="bubble" data-i18n="bubbleLabel"></label><p data-i18n="bubbleHint"></p></div>
+      <select id="bubble">
+        <option value="window" data-i18n="bubbleWindow"></option>
+        <option value="cursor" data-i18n="bubbleCursor"></option>
       </select>
     </div>
-    <div class="row">
-      <span class="label"><b data-i18n="smartSpacing"></b><span class="hint" data-i18n="smartSpacingHint"></span></span>
-      <input type="checkbox" id="smartSpacing" />
+    <div class="field">
+      <div><label for="maxMinutes" data-i18n="maxLen"></label><p data-i18n="maxLenHint"></p></div>
+      <select id="maxMinutes"></select>
     </div>
+    <h2 data-i18n="grpText"></h2>
+    <div class="field">
+      <div><label for="clean" data-i18n="clean"></label><p data-i18n="cleanHint"></p></div>
+      <input type="checkbox" role="switch" id="clean" />
+    </div>
+    <div class="field">
+      <div><label for="smartSpacing" data-i18n="smartSpacing"></label><p data-i18n="smartSpacingHint"></p></div>
+      <input type="checkbox" role="switch" id="smartSpacing" />
+    </div>
+    <p id="support" class="muted small"></p>
   </section>
-
-  <section>
-    <h2 data-i18n="secHow"></h2>
-    <ol>
-      <li data-i18n-html="how1"></li>
-      <li data-i18n-html="how2"></li>
-      <li data-i18n-html="how3"></li>
-      <li data-i18n-html="how4"></li>
-      <li data-i18n-html="how5"></li>
-    </ol>
-  </section>
-
-  <p class="meta" id="credits"></p>
 </main>
 <script type="module" src="options.js"></script>
 </body>
