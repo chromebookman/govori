@@ -115,7 +115,6 @@ extension/            the Chrome extension (load this folder)
     cleanup.js        filler removal, voice commands, joining chunks
     store.js          downloads with resume and caching
 tools/                Node and Chromium tests for the engine
-server/               optional native Linux server (for development)
 ```
 
 ### Adding a model
